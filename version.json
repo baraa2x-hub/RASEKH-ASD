@@ -1,11 +1,11 @@
 {
-  "version": "1.9.80",
-  "released": "2026-12-11",
-  "download": "https://rasekh-asd.rasekh-tools.workers.dev/downloads/Rasekh-ASD-Pro-Setup-v1.9.80.zip",
-  "sha256": "bba1260757db59be277acf73dace5e6f573da252a55da8b8915f95027147a0d9",
+  "version": "1.9.83",
+  "released": "2026-12-13",
+  "download": "https://rasekh-asd.rasekh-tools.workers.dev/downloads/Rasekh-ASD-Pro-Setup-v1.9.83.zip",
+  "sha256": "60889e1e8f36b697985770e0da5895c80a9ab781a119d6a61a3751fdd6883e35",
   "notes": [
-    "STRUCTURA is now Rasekh: new logo, RASEKH ribbon, About animation, Setup and uninstaller",
-    "My plan receipt gets a red approved stamp (Pro, active plan)",
-    "Website links open the new site; Star on GitHub opens RASEKH-ASD"
+    "New Pro tool: Bar Source. Pick distributed points and see the ASD bar they come from",
+    "Select points + source together before copying, or change their source bar (one U undoes it)",
+    "Fix: tools that edit ASD bars no longer risk closing ASD unexpectedly"
   ]
 }
