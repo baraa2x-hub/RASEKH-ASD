@@ -60,7 +60,7 @@ function boot(){
   S.session=load(KEY);
   var h=location.hash.replace('#','');if(h==='updates')h='whatsnew';if(VIEWS.indexOf(h)>=0)S.view=h;
   if(!S.session){signIn();return;}
-  app.innerHTML='<div class="center">'+(window.Inf?Inf.html(200):'<div class="spin" role="status" aria-label="Loading"></div>')+'</div>';
+  app.innerHTML='<div class="center">'+(window.Inf?Inf.html(280):'<div class="spin" role="status" aria-label="Loading"></div>')+'</div>';
   var p=PC?api('meAttach',{session:S.session,pc:PC}):Promise.resolve({ok:true});
   p.then(function(r){
     if(!r.ok&&!r.offline){

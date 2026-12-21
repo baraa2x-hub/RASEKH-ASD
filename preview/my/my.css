@@ -408,4 +408,3 @@ h1,h2,h3,p{margin:0}
 .ucheck.err{background:#F4526B;color:#fff}
 .uagain{height:40px;padding:0 18px;border-radius:12px;border:1px solid rgba(255,255,255,.13);background:transparent;color:#C9CCD3;font-weight:600;font-size:14px;cursor:pointer}
 .uagain:hover{border-color:rgba(255,255,255,.33)}
-.inf{display:flex;align-items:center;justify-content:center;padding:8px;filter:drop-shadow(0 0 18px rgba(139,92,246,.35))}
