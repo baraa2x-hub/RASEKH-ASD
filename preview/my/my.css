@@ -6,6 +6,7 @@
   --disp:'Space Grotesk',Inter,system-ui,sans-serif;
 }
 *{box-sizing:border-box}
+html{color-scheme:dark}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 button{font:inherit;color:inherit}
 a{color:var(--lav)}a:hover{color:#EDE9FE}
@@ -79,7 +80,7 @@ h1,h2,h3,p{margin:0}
 .bpick[aria-pressed="true"]{background:rgba(139,92,246,.2);border-color:#A78BFA}
 
 /* ---------- app shell ---------- */
-.app{min-height:100vh;background:radial-gradient(900px 500px at 50% -5%,rgba(124,58,237,.3),transparent 65%),var(--bg);padding:0 20px 48px}
+.app{min-height:100vh;background:radial-gradient(900px 500px at 50% -5%,rgba(124,58,237,.3),transparent 65%),var(--bg);padding:0 clamp(16px,4vw,48px) 48px}
 .wrap{max-width:1120px;margin:0 auto}
 .dockbar{position:fixed;top:0;left:0;right:0;z-index:50;display:flex;justify-content:center;align-items:flex-end;height:140px;padding-bottom:10px;background:linear-gradient(180deg,var(--bg) 0%,var(--bg) 78%,rgba(11,10,16,0) 100%)}
 .dockpad{height:146px}
@@ -96,7 +97,6 @@ h1,h2,h3,p{margin:0}
 .badge{position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;border-radius:9px;background:var(--gold);color:#1A1206;font-size:11px;font-weight:600;display:flex;align-items:center;justify-content:center;padding:0 4px}
 .dockx{position:absolute;right:18px;top:18px;width:36px;height:36px;border-radius:10px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04);color:var(--ink3);cursor:pointer;display:none;align-items:center;justify-content:center}
 .dockx:hover{background:rgba(251,113,133,.18);color:#fff;border-color:rgba(251,113,133,.5)}
-.inapp .dockx{display:flex}
 .view{animation:rise .3s ease-out}
 .narrow{max-width:820px;margin:0 auto;padding-top:16px}
 
