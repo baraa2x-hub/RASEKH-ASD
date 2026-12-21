@@ -60,7 +60,7 @@ function boot(){
   S.session=load(KEY);
   var h=location.hash.replace('#','');if(h==='updates')h='whatsnew';if(VIEWS.indexOf(h)>=0)S.view=h;
   if(!S.session){signIn();return;}
-  app.innerHTML='<div class="center"><div class="spin" role="status" aria-label="Loading"></div></div>';
+  app.innerHTML='<div class="center">'+(window.Inf?Inf.html(200):'<div class="spin" role="status" aria-label="Loading"></div>')+'</div>';
   var p=PC?api('meAttach',{session:S.session,pc:PC}):Promise.resolve({ok:true});
   p.then(function(r){
     if(!r.ok&&!r.offline){
@@ -321,7 +321,7 @@ function loadVersions(){
   if(S.versions){done();return;}
   fetch('whatsnew.json',{cache:'no-cache'}).then(function(r){return r.json();}).then(function(j){S.versions=j.versions||[];done();}).catch(function(){S.versions=[];});
 }
-function newView(){return '<section class="sec"><button class="lnk" data-act="go" data-v="home" style="align-self:flex-start">← Home</button><h2>What\'s New</h2><div id="updbox">'+updHtml()+'</div><div id="tl" style="margin-top:8px"><div class="spin" role="status" aria-label="Loading"></div></div><button class="outline" id="allv" data-act="allVersions" style="align-self:flex-start" hidden>See all versions</button></section>';}
+function newView(){return '<section class="sec"><button class="lnk" data-act="go" data-v="home" style="align-self:flex-start">← Home</button><h2>What\'s New</h2><div id="updbox">'+updHtml()+'</div><div id="tl" style="margin-top:8px">'+(window.Inf?Inf.html(90):'<div class="spin" role="status" aria-label="Loading"></div>')+'</div><button class="outline" id="allv" data-act="allVersions" style="align-self:flex-start" hidden>See all versions</button></section>';}
 /* ---------- updates (the add-in does the work, the page shows it) ---------- */
 function updHas(){var u=S.upd;return !!(u&&(u.state==='available'||u.state==='downloading'||u.state==='ready'));}
 function updAsk(cmd){post({type:'update',cmd:cmd,do:cmd});}
