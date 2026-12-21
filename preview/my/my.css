@@ -81,8 +81,8 @@ h1,h2,h3,p{margin:0}
 /* ---------- app shell ---------- */
 .app{min-height:100vh;background:radial-gradient(900px 500px at 50% -5%,rgba(124,58,237,.3),transparent 65%),var(--bg);padding:0 20px 48px}
 .wrap{max-width:1120px;margin:0 auto}
-.dockbar{position:fixed;top:0;left:0;right:0;z-index:50;display:flex;justify-content:center;align-items:flex-end;height:100px;padding-bottom:8px;background:linear-gradient(180deg,var(--bg) 0%,var(--bg) 78%,rgba(11,10,16,0) 100%)}
-.dockpad{height:106px}
+.dockbar{position:fixed;top:0;left:0;right:0;z-index:50;display:flex;justify-content:center;align-items:flex-end;height:140px;padding-bottom:10px;background:linear-gradient(180deg,var(--bg) 0%,var(--bg) 78%,rgba(11,10,16,0) 100%)}
+.dockpad{height:146px}
 .dock{display:flex;align-items:flex-end;gap:10px;height:64px;padding:0 12px 10px;border-radius:20px;background:rgba(22,18,34,.96);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(196,181,253,.18);box-shadow:0 12px 40px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.06)}
 .dk{position:relative;display:flex;flex-direction:column;align-items:center}
 .dk button{width:44px;height:44px;border-radius:13px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.05);color:#CFC8EA;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;position:relative;transition:width .14s ease-out,height .14s ease-out,background .2s}
