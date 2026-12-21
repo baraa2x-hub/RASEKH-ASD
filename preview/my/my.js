@@ -6,6 +6,8 @@
 'use strict';
 var API='https://script.google.com/macros/s/AKfycbxT48Q2pCvqdwzqHpzPIahhcU1mj_1kdkil74G32Vmr1r8j5E7aOOgkM_xurkUK_2nD/exec';
 var KEY='myrasekh.session';
+var ASSET='https://rasekh.local/';
+var TONES=['#5f3f32','#1b311c','#2e0144','#044142','#814f1c'];
 var VIEWS=['home','notifications','whatsnew','plan','cards','profile'];
 var qs=new URLSearchParams(location.search);
 var DEMO=qs.get('demo')==='1';
@@ -16,7 +18,7 @@ if(WV) document.documentElement.classList.add('inapp');
 if(PC) history.replaceState(null,'',location.pathname+(DEMO?'?demo=1':'')+(INSTALLED?(DEMO?'&':'?')+'v='+INSTALLED:'')+location.hash);
 
 var app=document.getElementById('app');
-var S={session:null,data:null,view:'home',versions:null,rate:null,cards:null};
+var S={session:null,data:null,view:'home',versions:null,allVersions:false,rate:null,cards:null,upd:null};
 function store(k,v){try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,v);}catch(e){}}
 function load(k){try{return localStorage.getItem(k);}catch(e){return null;}}
 
@@ -56,7 +58,7 @@ function badge(){var d=S.data;if(!d)return;post({type:'badge',unread:d.unread||0
 /* ---------- boot ---------- */
 function boot(){
   S.session=load(KEY);
-  var h=location.hash.replace('#','');if(VIEWS.indexOf(h)>=0)S.view=h;
+  var h=location.hash.replace('#','');if(h==='updates')h='whatsnew';if(VIEWS.indexOf(h)>=0)S.view=h;
   if(!S.session){signIn();return;}
   app.innerHTML='<div class="center"><div class="spin" role="status" aria-label="Loading"></div></div>';
   var p=PC?api('meAttach',{session:S.session,pc:PC}):Promise.resolve({ok:true});
@@ -81,7 +83,9 @@ function refresh(first){
   });
 }
 function offline(msg){
-  app.innerHTML='<div class="center"><h1 class="disp" style="font-size:26px">You are offline</h1><p style="color:var(--ink3);max-width:360px">'+esc(msg)+'</p><button class="btn" data-act="retry">Try again</button></div>';
+  app.innerHTML='<div class="center"><div id="plug" class="plug" role="img" aria-label="A wall socket, and a plug lying on the floor at the end of its cord"></div><h1 class="disp" style="font-size:26px">You\'re offline</h1><p style="color:var(--ink3);max-width:380px">My Rasekh needs the internet. Plug back in and try again.</p><button class="btn" data-act="retry">Try again</button></div>';
+  var go=function(){try{window.HairlinePlug(document.getElementById('plug'),{play:!matchMedia('(prefers-reduced-motion: reduce)').matches});}catch(e){}};
+  if(window.HairlinePlug)go();else{var sc=document.createElement('script');sc.src='vendor/hairline-plug.js';sc.onload=go;document.head.appendChild(sc);}
 }
 
 /* ---------- sign in ---------- */
@@ -201,7 +205,7 @@ function render(){
   var v=S.view;
   var html='<div class="app"><div class="dockbar"><nav class="dock" id="dock" aria-label="My Rasekh menu">'+
     VIEWS.map(function(id){return '<div class="dk'+(id===v?' on':'')+'" data-id="'+id+'"><button data-act="go" data-v="'+id+'" aria-label="'+LABEL[id]+'"'+(id===v?' aria-current="page"':'')+'>'+ico(ICON[id])+
-      (id==='notifications'&&d.unread>0?'<span class="badge" aria-label="'+d.unread+' unread">'+d.unread+'</span>':'')+'</button><span class="tip" role="tooltip">'+LABEL[id]+'</span><span class="dot"></span></div>';}).join('')+
+      (id==='notifications'&&d.unread>0?'<span class="badge" aria-label="'+d.unread+' unread">'+d.unread+'</span>':'')+(id==='whatsnew'&&updHas()?'<span class="gdot" aria-label="Update ready"></span>':'')+'</button><span class="tip" role="tooltip">'+LABEL[id]+'</span><span class="dot"></span></div>';}).join('')+
     '</nav><button class="dockx" data-act="close" aria-label="Close My Rasekh">'+ico(ICON.x,2)+'</button></div><div class="dockpad"></div><div class="wrap">';
   html+=(v==='home'?homeView():'<div class="narrow view">'+(v==='notifications'?notifView():v==='whatsnew'?newView():v==='plan'?planView():v==='cards'?cardsView():profileView())+'</div>');
   html+='</div></div>';
@@ -311,12 +315,34 @@ function loadVersions(){
     var vs=document.getElementById('verstat');if(vs&&!INSTALLED&&v[0])vs.textContent=v[0].ver;
     var w=document.getElementById('wncard');
     if(w&&v[0])w.innerHTML='<p class="k">What\'s New</p><h3>v'+esc(v[0].ver)+' · '+esc(v[0].title)+'</h3><ul>'+v[0].items.slice(0,3).map(function(t){return '<li>'+esc(t)+'</li>';}).join('')+'</ul><button class="btn" style="align-self:flex-start;margin-top:8px;height:40px;font-size:13px" data-act="go" data-v="whatsnew">All versions <span class="arr" aria-hidden="true">→</span></button>';
-    var t=document.getElementById('tl');if(t)t.innerHTML=v.map(function(x){return '<div class="tl"><div class="rail"><b></b><i></i></div><div class="body"><div><span class="ver">v'+esc(x.ver)+'</span><span class="date">'+esc(fdate(x.date))+'</span>'+(INSTALLED&&x.ver===INSTALLED?'<span class="tag inst">Installed</span>':'')+'</div><h3>'+esc(x.title)+'</h3><ul>'+x.items.map(function(i){return '<li>'+esc(i)+'</li>';}).join('')+'</ul></div></div>';}).join('');
+    var t=document.getElementById('tl'),ab=document.getElementById('allv');if(ab)ab.hidden=S.allVersions||v.length<=4;
+    if(t)t.innerHTML=(S.allVersions?v:v.slice(0,4)).map(function(x){return '<div class="tl"><div class="rail"><b></b><i></i></div><div class="body"><div><span class="ver">v'+esc(x.ver)+'</span><span class="date">'+esc(fdate(x.date))+'</span>'+(INSTALLED&&x.ver===INSTALLED?'<span class="tag inst">Installed</span>':'')+'</div><h3>'+esc(x.title)+'</h3><ul>'+x.items.map(function(i){return '<li>'+esc(i)+'</li>';}).join('')+'</ul></div></div>';}).join('');
   };
   if(S.versions){done();return;}
   fetch('whatsnew.json',{cache:'no-cache'}).then(function(r){return r.json();}).then(function(j){S.versions=j.versions||[];done();}).catch(function(){S.versions=[];});
 }
-function newView(){return '<section class="sec"><button class="lnk" data-act="go" data-v="home" style="align-self:flex-start">← Home</button><h2 style="margin-bottom:8px">What\'s New</h2><div id="tl"><div class="spin" role="status" aria-label="Loading"></div></div></section>';}
+function newView(){return '<section class="sec"><button class="lnk" data-act="go" data-v="home" style="align-self:flex-start">← Home</button><h2>What\'s New</h2><div id="updbox">'+updHtml()+'</div><div id="tl" style="margin-top:8px"><div class="spin" role="status" aria-label="Loading"></div></div><button class="outline" id="allv" data-act="allVersions" style="align-self:flex-start" hidden>See all versions</button></section>';}
+/* ---------- updates (the add-in does the work, the page shows it) ---------- */
+function updHas(){var u=S.upd;return !!(u&&(u.state==='available'||u.state==='downloading'||u.state==='ready'));}
+function updAsk(cmd){post({type:'update',cmd:cmd,do:cmd});}
+function pct(p){if(p==null||p<0)return -1;return p<=1?Math.round(p*100):Math.round(p);}
+function updHtml(){
+  if(!WV) return '<div class="upd quiet"><div class="t"><h3>Updates</h3><p>Rasekh Pro updates itself inside ASD. Open My Rasekh from your name in the ASD ribbon to check for updates.</p></div></div>';
+  var u=S.upd;
+  if(!u) return '<div class="upd quiet"><div class="t"><h3>Updates</h3><p>Checking your version…</p></div></div>';
+  var notes=(u.notes||[]).slice(0,4).map(function(n){return '<li>'+esc(n)+'</li>';}).join('');
+  var inst=u.installed?'You have '+esc(u.installed)+'.':'';
+  switch(u.state){
+    case 'checking': return '<div class="upd quiet"><div class="t"><h3>Checking for updates…</h3><p>'+inst+'</p></div><div class="spin" role="status" aria-label="Checking"></div></div>';
+    case 'available': return '<div class="upd"><div class="t"><h3>Rasekh '+esc(u.latest)+' is ready to download</h3><p>'+inst+'</p>'+(notes?'<ul>'+notes+'</ul>':'')+'</div><button class="greenbtn" data-act="updDownload">Download update</button></div>';
+    case 'downloading': var p=pct(u.progress);return '<div class="upd"><div class="t"><h3>Downloading Rasekh '+esc(u.latest)+'…</h3><p>'+(p>=0?p+'%':'Please wait')+'. You can keep working.</p></div><div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"'+(p>=0?' aria-valuenow="'+p+'"':'')+'><i style="width:'+(p>=0?p:35)+'%"></i></div></div>';
+    case 'ready': return '<div class="upd"><div class="t"><h3>Rasekh '+esc(u.latest)+' is downloaded</h3><p>It installs by itself when you close ASD. Your work and settings stay as they are.</p></div></div>';
+    case 'error': return '<div class="upd quiet"><div class="t"><h3>The update did not work</h3><p>'+esc(u.error||u.message||'Please try again in a minute.')+'</p></div><button class="outline" data-act="updCheck">Try again</button></div>';
+    default: return '<div class="upd quiet"><div class="t"><h3>You have the latest version</h3><p>'+(u.installed?'Rasekh '+esc(u.installed)+'.':'')+'</p></div><button class="outline" data-act="updCheck">Check for updates</button></div>';
+  }
+}
+function updShow(){var b=document.getElementById('updbox');if(b)b.innerHTML=updHtml();var w=document.querySelector('.dk[data-id="whatsnew"] button');if(w){var g=w.querySelector('.gdot');if(updHas()&&!g){w.insertAdjacentHTML('beforeend','<span class="gdot" aria-label="Update ready"></span>');}else if(!updHas()&&g)g.remove();}
+  var vs=document.getElementById('verstat');if(vs&&S.upd&&S.upd.installed){vs.textContent=S.upd.installed;var l=vs.nextElementSibling;if(l)l.textContent=updHas()?'update ready':'installed';}}
 
 /* ---------- plan ---------- */
 var PLANS=[{id:'pro1m',label:'1 month',usd:5},{id:'pro3m',label:'3 months',usd:10},{id:'pro1y',label:'1 year',usd:48}];
@@ -444,43 +470,78 @@ function claimHtml(c){
   var n=c.next;return '<p style="font-size:13px;color:var(--ink3)">'+(n&&n.ready?'A new card is waiting for you above.':'A new card can show up every 2 days. Keep working and watch for it.')+'</p>';
 }
 function cardImg(k){k=String(k||'');return /^c\d\d\/\d\d$/.test(k)?'cards/'+k+'.jpg':'';}
+function cardImg(k){k=String(k||'');return /^c\d\d\/\d\d$/.test(k)?ASSET+'cards/'+k+'.jpg':'';}
+function cardOf(i){var det=S.cards&&S.cards.cards?S.cards.cards[i]:null;return det&&det.owned?det:null;}
+function cardHtml(i,c,cls,withBack){
+  var total=S.data.cards.total||5,leg=c&&c.rarity==='Legendary',img=c?cardImg(c.image):'';
+  var front='<div class="rface rfront"><div class="art">'+(img?'<img src="'+esc(img)+'" alt="'+esc(c.name||'')+'">':'')+'</div>'+(c&&c.rarity?'<span class="rar">'+esc(c.rarity)+'</span>':'')+'<div class="foot"><b>'+esc(c&&c.name||'')+'</b><span>'+(i+1)+'/'+total+'</span></div></div>';
+  var col=S.data.cards;
+  var back='<div class="rface rback"><div class="pat"></div><div class="em"><img src="../../rasekh-favicon.svg" alt=""><div>COLLECTION '+esc(col.collection||'01')+'</div><small>'+esc(col.name||'')+'</small></div><div class="hint">Click to reveal</div></div>';
+  return '<div class="rcard'+(cls?' '+cls:'')+(leg?' leg':'')+'" style="--tone:'+(TONES[i%5])+'">'+(withBack?'<div class="rflip" id="rflip">'+front+back+'</div>':front)+'<div class="rfoil"></div><div class="rglare"></div></div>';
+}
+var lastNew=-1;
 function albumHtml(){
   var c=S.data.cards,det=S.cards,out='',nextIdx=det&&det.nextId?det.nextId-1:c.have;
   for(var i=0;i<c.total;i++){
-    var owned=det&&det.cards?det.cards[i]:null,got=owned?!!owned.owned:i<c.have,no=('0'+(i+1)).slice(-2);
-    if(got){var img=owned&&cardImg(owned.image);out+='<button class="slotc got" data-act="bigCard" data-i="'+i+'" aria-label="Card '+no+(owned&&owned.name?': '+esc(owned.name):'')+'">'+(img?'<img src="'+esc(img)+'" alt="" loading="lazy">':'')+'<span>No. '+no+'</span><b>'+esc(owned&&owned.name||'Found')+'</b></button>';}
-    else if(c.next&&c.next.ready&&S.data.user.pc&&i===nextIdx){out+='<button class="slotc ready" data-act="openCard" aria-label="Open your new card"><span>No. '+no+'</span><b>New card! Tap to open</b></button>';}
-    else out+='<div class="slotc"><span>No. '+no+'</span><b>Locked</b></div>';
+    var own=cardOf(i),got=det?!!own:i<c.have;
+    if(got){out+='<button class="rcard'+(i===lastNew?' new':'')+((own&&own.rarity==='Legendary')?' leg':'')+'" style="--tone:'+TONES[i%5]+'" data-act="bigCard" data-i="'+i+'" aria-label="Card '+(i+1)+(own&&own.name?': '+esc(own.name):'')+'">'+cardHtml(i,own||{name:'Card '+(i+1)}).replace(/^<div class="rcard[^>]*>/,'').replace(/<\/div>$/,'')+'</button>';}
+    else if(c.next&&c.next.ready&&S.data.user.pc&&i===nextIdx){out+='<button class="rslot next" data-act="openCard" aria-label="Open your new card"><span>?</span><small>Ready · tap to open</small></button>';}
+    else out+='<div class="rslot"><span>'+(i===c.total-1?'★':'?')+'</span><small>Locked</small></div>';
   }
-  return out;
+  lastNew=-1;return out;
 }
 function loadCards(){
   if(!S.data.cards)return;
-  api('meCards',{session:S.session}).then(function(r){if(!r.ok)return;takeAlbum(r);if(S.view==='cards')render();});
-}
-function openCard(b){
-  b.disabled=true;b.querySelector('b').textContent='Opening…';
-  var id=S.cards&&S.cards.nextId?S.cards.nextId:S.data.cards.have+1;
-  api('meCardOpen',{session:S.session,id:id}).then(function(r){
-    if(!r.ok){toast(r.error,true);b.disabled=false;b.querySelector('b').textContent='New card! Tap to open';return;}
-    takeAlbum(r);render();if(r.opened)showBig(r.opened,true);
-    post({type:'badge',unread:S.data.unread||0,avatar:S.data.user.avatar||'beam',name:S.data.user.name||'',card:!!(r.next&&r.next.ready)});
-  });
+  api('meCards',{session:S.session}).then(function(r){if(!r.ok)return;takeAlbum(r);if(S.view==='cards'){var a=document.getElementById('album');if(a)a.innerHTML=albumHtml();}});
 }
 function takeAlbum(r){
   S.cards=r;var c=S.data.cards||(S.data.cards={});
   c.have=r.have;c.total=r.total;c.next=r.next;c.claim=r.claim;
   if(r.collection){c.collection=r.collection.number||c.collection;c.name=r.collection.name||c.name;c.reward=r.collection.reward||c.reward;}
 }
-function showBig(card,flip){
-  var img=cardImg(card&&card.image);if(!img)return;
-  var o=document.createElement('div');o.className='big';o.setAttribute('role','dialog');o.setAttribute('aria-label',card.name||'Card');
-  o.innerHTML='<img src="'+esc(img)+'" alt="'+esc(card.name||'Reward card')+'"'+(flip?' class="flip"':'')+'>';
-  var im=o.querySelector('img');
-  o.addEventListener('mousemove',function(e){var r=im.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;im.style.transform='rotateY('+(x*16).toFixed(1)+'deg) rotateX('+(-y*16).toFixed(1)+'deg) scale(1.05)';});
-  o.addEventListener('click',function(){o.remove();});
-  document.addEventListener('keydown',function k(e){if(e.key==='Escape'){o.remove();document.removeEventListener('keydown',k);}});
-  document.body.appendChild(o);
+/* tilt + foil + glare, same numbers as the add-in window */
+function tilt(el){
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  el.addEventListener('mousemove',function(e){var r=el.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+    var rx=(y-r.height/2)/(r.height/2)*-8,ry=(x-r.width/2)/(r.width/2)*8;
+    el.style.transition='transform .1s ease-out';el.style.transform='perspective(1000px) rotateX('+rx+'deg) rotateY('+ry+'deg) scale3d(1.05,1.05,1.05)';
+    var px=x/r.width*100,py=y/r.height*100;el.style.setProperty('--gx',px+'%');el.style.setProperty('--gy',py+'%');el.style.setProperty('--fx',(100-px)+'%');el.style.setProperty('--fy',(100-py)+'%');});
+  el.addEventListener('mouseleave',function(){el.style.transition='transform .4s ease-in-out';el.style.transform='perspective(1000px) rotateX(0) rotateY(0) scale3d(1,1,1)';});
+}
+/* music: only inside ASD, file comes from the add-in */
+var song=null,fadeT=0,muted=load('myrasekh.mute')==='1';
+function music(){if(!WV)return null;if(!song){song=new Audio(ASSET+'cards/c01/music.mp3');song.loop=true;song.preload='auto';}return song;}
+function fade(to,ms,done){var a=music();if(!a)return;clearInterval(fadeT);var from=a.volume,st=performance.now();fadeT=setInterval(function(){var k=Math.min(1,(performance.now()-st)/ms);a.volume=Math.max(0,Math.min(1,from+(to-from)*k));if(k>=1){clearInterval(fadeT);if(done)done();}},30);}
+function startMusic(){var a=music();if(!a||muted)return;try{a.currentTime=0;a.volume=0;var p=a.play();if(p&&p.catch)p.catch(function(){});fade(.8,700);}catch(e){}}
+function stopMusic(){var a=song;if(!a||a.paused)return;fade(0,600,function(){a.pause();});}
+function sndBtn(){return WV?'<button class="rbtn" data-act="snd">'+(muted?'Sound off':'Sound on')+'</button>':'';}
+function closeStage(){stopMusic();var m=document.getElementById('rmodal');if(m)m.remove();}
+function stage(inner){closeStage();var m=document.createElement('div');m.id='rmodal';m.className='rmodal';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.innerHTML=inner;document.body.appendChild(m);
+  m.addEventListener('click',function(e){if(e.target===m)closeStage();});return m;}
+function openCard(){
+  var i=S.cards&&S.cards.nextId?S.cards.nextId-1:S.data.cards.have;
+  var m=stage('<div class="rstage" id="rstage"><div class="msg"><b>New card</b><div>Hover to tilt, click to reveal</div></div>'+cardHtml(i,null,'',true)+'<div class="rrow">'+sndBtn()+'<button class="rbtn" data-act="cardLater">Later</button><button class="rbtn pri" data-act="cardAdd" hidden>Add to album</button></div></div>');
+  var big=m.querySelector('.rcard'),busy=false;tilt(big);
+  big.addEventListener('click',function(){
+    var f=document.getElementById('rflip');if(busy||f.classList.contains('open'))return;busy=true;
+    m.querySelector('.msg div').textContent='Opening…';
+    api('meCardOpen',{session:S.session,id:i+1}).then(function(r){
+      busy=false;
+      if(!r.ok){m.querySelector('.msg div').textContent=r.error;return;}
+      takeAlbum(r);var c=r.opened||cardOf(i)||{};
+      var fr=big.querySelector('.rfront');fr.outerHTML=cardHtml(i,c).match(/<div class="rface rfront">[\s\S]*?<\/div><\/div>/)[0];
+      if(c.rarity==='Legendary')big.classList.add('leg');
+      f.classList.add('open');document.getElementById('rstage').style.setProperty('--halo',TONES[i%5]);
+      m.querySelector('.msg').innerHTML='<b>'+esc(c.name||'New card')+'</b><div>'+esc(c.rarity||'')+' · card '+(i+1)+' of '+S.data.cards.total+'</div>';
+      m.querySelector('[data-act="cardAdd"]').hidden=false;startMusic();lastNew=i;
+      post({type:'badge',unread:S.data.unread||0,avatar:S.data.user.avatar||'beam',name:S.data.user.name||'',card:!!(r.next&&r.next.ready)});
+    });
+  });
+}
+function showBig(i){
+  var c=cardOf(i);if(!c)return;
+  var m=stage('<div class="rstage" style="--halo:'+TONES[i%5]+'"><div class="msg"><b>'+esc(c.name||'')+'</b><div>'+esc(c.rarity||'')+' · card '+(i+1)+' of '+S.data.cards.total+'</div></div>'+cardHtml(i,c)+'<div class="rrow">'+sndBtn()+'<button class="rbtn pri" data-act="cardLater">Close</button></div></div>');
+  tilt(m.querySelector('.rcard'));startMusic();
 }
 
 /* ---------- profile ---------- */
@@ -528,15 +589,24 @@ document.addEventListener('click',function(e){
     case 'payLink':window.open(safeUrl(ORD&&ORD.r&&ORD.r.payLink)||'https://ipn.eg/S/albaraamohummed/instapay/9yHc5U','_blank','noopener');break;
     case 'copy':(navigator.clipboard?navigator.clipboard.writeText(t.getAttribute('data-t')):Promise.reject()).then(function(){t.textContent='Copied';},function(){t.textContent='Select it';});break;
     case 'claim':t.disabled=true;api('meCardClaim',{session:S.session}).then(function(r){if(!r.ok){t.disabled=false;toast(r.error,true);return;}takeAlbum(r);render();toast('Claim sent. You get an email when it is approved.');});break;
-    case 'openCard':openCard(t);break;
-    case 'bigCard':var cc=S.cards&&S.cards.cards&&S.cards.cards[+t.getAttribute('data-i')];if(cc)showBig(cc,false);break;
+    case 'openCard':openCard();break;
+    case 'bigCard':showBig(+t.getAttribute('data-i'));break;
+    case 'cardLater':closeStage();if(lastNew>=0)render();break;
+    case 'cardAdd':closeStage();render();break;
+    case 'snd':muted=!muted;store('myrasekh.mute',muted?'1':'0');t.textContent=muted?'Sound off':'Sound on';if(muted)stopMusic();else{var fl=document.getElementById('rflip');if(!fl||fl.classList.contains('open'))startMusic();}break;
+    case 'allVersions':S.allVersions=true;loadVersions();break;
+    case 'updCheck':S.upd=Object.assign({},S.upd||{},{state:'checking'});updShow();updAsk('check');break;
+    case 'updDownload':S.upd=Object.assign({},S.upd||{},{state:'downloading',progress:-1});updShow();updAsk('download');break;
     case 'setBuddy':setBuddy(t.getAttribute('data-k'));break;
     case 'signOut':api('meLogout',{session:S.session});store(KEY,null);S.session=null;S.data=null;signIn();break;
   }
 });
-document.addEventListener('error',function(e){var t=e.target;if(t&&t.tagName==='IMG'){if(t.closest('.big'))t.closest('.big').remove();else t.remove();}},true);
-if(WV)WV.addEventListener('message',function(e){var m=e.data;if(typeof m==='string'){try{m=JSON.parse(m);}catch(x){return;}}if(m&&m.type==='go'&&S.data)go(m.section);else if(m&&m.type==='go'&&VIEWS.indexOf(m.section)>=0)S.view=m.section;});
-document.addEventListener('keydown',function(e){if(e.key==='Escape'){if(document.getElementById('modal'))orderClose();else if(WV&&!document.querySelector('.big'))post({type:'close'});}});
+document.addEventListener('error',function(e){var t=e.target;if(t&&t.tagName==='IMG'&&!t.closest('.rback'))t.remove();},true);
+if(WV)WV.addEventListener('message',function(e){var m=e.data;if(typeof m==='string'){try{m=JSON.parse(m);}catch(x){return;}}if(!m)return;
+  if(m.type==='go'){var sec=m.section==='updates'?'whatsnew':m.section;if(S.data)go(sec);else if(VIEWS.indexOf(sec)>=0)S.view=sec;}
+  else if(m.type==='update'){S.upd=m;if(m.installed&&!INSTALLED)INSTALLED=String(m.installed).replace(/[^0-9.]/g,'');updShow();}});
+if(WV)updAsk('get');
+document.addEventListener('keydown',function(e){if(e.key==='Escape'){if(document.getElementById('rmodal'))closeStage();else if(document.getElementById('modal'))orderClose();else if(WV)post({type:'close'});}});
 
 /* ---------- demo data (?demo=1) ---------- */
 var Demo={
