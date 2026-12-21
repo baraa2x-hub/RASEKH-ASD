@@ -1,11 +1,11 @@
 {
-  "version": "1.9.83",
-  "released": "2026-12-13",
-  "download": "https://rasekh-asd.rasekh-tools.workers.dev/downloads/Rasekh-ASD-Pro-Setup-v1.9.83.zip",
-  "sha256": "60889e1e8f36b697985770e0da5895c80a9ab781a119d6a61a3751fdd6883e35",
+  "version": "1.9.85",
+  "released": "2026-12-21",
+  "download": "https://rasekh-asd.rasekh-tools.workers.dev/downloads/Rasekh-ASD-Pro-Setup-v1.9.85.zip",
+  "sha256": "762241c1e3f7a1bcb9e3c05a2b799c8f5314a96b146b4ecda460d22469b19217",
   "notes": [
-    "New Pro tool: Bar Source. Pick distributed points and see the ASD bar they come from",
-    "Select points + source together before copying, or change their source bar (one U undoes it)",
-    "Fix: tools that edit ASD bars no longer risk closing ASD unexpectedly"
+    "New: My Rasekh, your account page inside ASD. Click your name at the right end of the RASEKH tab",
+    "Check and download updates in My Rasekh; your plan and reward cards are there too",
+    "Minimize, maximize and resize the window, with a new loading animation"
   ]
 }
