@@ -521,7 +521,8 @@ function fade(to,ms,done){var a=music();if(!a)return;clearInterval(fadeT);var fr
 function startMusic(){var a=music();if(!a||muted)return;try{a.currentTime=0;a.volume=0;var p=a.play();if(p&&p.catch)p.catch(function(){});fade(.8,700);}catch(e){}}
 function stopMusic(){var a=song;if(!a||a.paused)return;fade(0,600,function(){a.pause();});}
 function sndBtn(){return WV?'<button class="rbtn" data-act="snd">'+(muted?'Sound off':'Sound on')+'</button>':'';}
-function closeStage(){stopMusic();var m=document.getElementById('rmodal');if(m)m.remove();}
+var cardsDirty=false;
+function closeStage(){stopMusic();var m=document.getElementById('rmodal');if(m){m.remove();if(cardsDirty){cardsDirty=false;render();}}}
 function stage(inner){closeStage();var m=document.createElement('div');m.id='rmodal';m.className='rmodal';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.innerHTML=inner;document.body.appendChild(m);
   m.addEventListener('click',function(e){if(e.target===m)closeStage();});return m;}
 function openCard(){
@@ -534,7 +535,7 @@ function openCard(){
     api('meCardOpen',{session:S.session,id:i+1}).then(function(r){
       busy=false;
       if(!r.ok){m.querySelector('.msg div').textContent=r.error;return;}
-      takeAlbum(r);var c=r.opened||cardOf(i)||{};
+      takeAlbum(r);cardsDirty=true;var c=r.opened||cardOf(i)||{};
       var fr=big.querySelector('.rfront');fr.outerHTML=cardHtml(i,c).match(/<div class="rface rfront">[\s\S]*?<\/div><\/div>/)[0];
       if(c.rarity==='Legendary')big.classList.add('leg');
       f.classList.add('open');document.getElementById('rstage').style.setProperty('--halo',TONES[i%5]);
@@ -597,8 +598,8 @@ document.addEventListener('click',function(e){
     case 'claim':t.disabled=true;api('meCardClaim',{session:S.session}).then(function(r){if(!r.ok){t.disabled=false;toast(r.error,true);return;}takeAlbum(r);render();toast('Claim sent. You get an email when it is approved.');});break;
     case 'openCard':openCard();break;
     case 'bigCard':showBig(+t.getAttribute('data-i'));break;
-    case 'cardLater':closeStage();if(lastNew>=0)render();break;
-    case 'cardAdd':closeStage();render();break;
+    case 'cardLater':closeStage();break;
+    case 'cardAdd':closeStage();break;
     case 'snd':muted=!muted;store('myrasekh.mute',muted?'1':'0');t.textContent=muted?'Sound off':'Sound on';if(muted)stopMusic();else{var fl=document.getElementById('rflip');if(!fl||fl.classList.contains('open'))startMusic();}break;
     case 'allVersions':S.allVersions=true;loadVersions();break;
     case 'updCheck':S.upd=Object.assign({},S.upd||{},{state:'checking'});updShow();updAsk('check');break;
