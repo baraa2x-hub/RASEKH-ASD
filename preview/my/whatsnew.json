@@ -1,0 +1,6 @@
+{"versions":[
+ {"ver":"1.9.83","date":"2026-12-13","title":"Bar Source","items":["New Pro tool: pick distributed points and see the ASD bar they come from","Select points and their source together before copying, or give them another source bar","Fix: tools that edit ASD bars no longer risk closing ASD"]},
+ {"ver":"1.9.80","date":"2026-12-11","title":"STRUCTURA is now Rasekh","items":["New logo, RASEKH ribbon, About animation and Setup","Old installs update to the new name on their own","My plan gets a red approved stamp"]},
+ {"ver":"1.9.71","date":"2026-12-07","title":"What's New, polished","items":["Smaller Got it button","New section mark art","Website links open the new site"]},
+ {"ver":"1.9.70","date":"2026-12-07","title":"Annotation","items":["New tool for Free and Pro","Section, grid, level and view-title blocks","Live preview at any scale"]}
+]}
