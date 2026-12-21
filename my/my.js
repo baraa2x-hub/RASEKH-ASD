@@ -1,0 +1,665 @@
+/* My Rasekh: account page for Rasekh Pro users.
+   Talks to the Rasekh Apps Script server. Plain JS, no build step.
+   URL: ?pc=<ticket from the add-in>  &v=<installed version>  #home|notifications|whatsnew|plan|cards|profile
+   ?demo=1 shows sample data without the server. */
+(function(){
+'use strict';
+var API='https://script.google.com/macros/s/AKfycbxT48Q2pCvqdwzqHpzPIahhcU1mj_1kdkil74G32Vmr1r8j5E7aOOgkM_xurkUK_2nD/exec';
+var KEY='myrasekh.session';
+var ASSET='https://rasekh.local/';
+var TONES=['#5f3f32','#1b311c','#2e0144','#044142','#814f1c'];
+var VIEWS=['home','notifications','whatsnew','plan','cards','profile'];
+var qs=new URLSearchParams(location.search);
+var DEMO=qs.get('demo')==='1';
+var PC=qs.get('pc')||'';
+var INSTALLED=(qs.get('v')||'').replace(/[^0-9.]/g,'');
+var WV=window.chrome&&window.chrome.webview;
+if(WV) document.documentElement.classList.add('inapp');
+if(PC) history.replaceState(null,'',location.pathname+(DEMO?'?demo=1':'')+(INSTALLED?(DEMO?'&':'?')+'v='+INSTALLED:'')+location.hash);
+
+var app=document.getElementById('app');
+var S={session:null,data:null,view:'home',versions:null,allVersions:false,rate:null,cards:null,upd:null};
+function store(k,v){try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,v);}catch(e){}}
+function load(k){try{return localStorage.getItem(k);}catch(e){return null;}}
+
+/* ---------- helpers ---------- */
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function safeUrl(u){u=String(u||'').trim();return /^https:\/\//i.test(u)?u:'';}
+var MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function pd(s){if(!s)return null;var d=new Date(/^\d{4}-\d\d-\d\d$/.test(s)?s+'T00:00:00':s);return isNaN(d)?null:d;}
+function fdate(s){var d=pd(s);return d?(('0'+d.getDate()).slice(-2)+' '+MON[d.getMonth()]+' '+d.getFullYear()):'';}
+function ago(s){var d=pd(s);if(!d)return '';var m=(Date.now()-d)/6e4;if(m<60)return Math.max(1,Math.round(m))+' min ago';var h=m/60;if(h<24)return Math.round(h)+(Math.round(h)===1?' hour ago':' hours ago');var dd=Math.floor(h/24);if(dd===1)return 'Yesterday';if(dd<7)return dd+' days ago';if(dd<14)return 'Last week';return fdate(s);}
+function first(n){return String(n||'').trim().split(/\s+/)[0]||'there';}
+function toast(msg,err){var t=document.createElement('div');t.className='toast'+(err?' err':'');t.setAttribute('role','status');t.textContent=msg;document.body.appendChild(t);setTimeout(function(){t.remove();},err?5200:3000);}
+var ICON={
+ home:'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
+ notifications:'M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9 M10.3 21a1.94 1.94 0 0 0 3.4 0',
+ whatsnew:'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z',
+ plan:'M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z M9 8h6 M9 12h6',
+ cards:'M7 3h11a2 2 0 0 1 2 2v12 M4 7h11a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z',
+ profile:'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4 21a8 8 0 0 1 16 0',
+ msg:'M4 5h16v11H8l-4 4z', x:'M6 6l12 12M18 6 6 18'
+};
+var LABEL={home:'Home',notifications:'Notifications',whatsnew:"What's New",plan:'My plan',cards:'My cards',profile:'Profile'};
+function ico(d,sw){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+(sw||1.8)+'" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+d+'"/></svg>';}
+var TINTS=[['rgba(139,92,246,.18)','#C4B5FD'],['rgba(245,181,68,.16)','#F5C46E'],['rgba(52,211,153,.14)','#6EE7B7'],['rgba(244,114,182,.14)','#F9A8D4']];
+
+/* ---------- server ---------- */
+function api(action,body){
+  if(DEMO) return Demo.call(action,body||{});
+  var b=Object.assign({action:action},body||{});
+  return fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(b),redirect:'follow'})
+    .then(function(r){return r.json();})
+    .catch(function(){return {ok:false,error:'No connection to the Rasekh server. Check your internet and try again.',offline:true};});
+}
+function post(msg){try{if(WV)WV.postMessage(msg);}catch(e){}}
+function badge(){var d=S.data;if(!d)return;post({type:'badge',unread:d.unread||0,avatar:d.user.avatar||'beam',name:d.user.name||''});}
+
+/* ---------- boot ---------- */
+function boot(){
+  S.session=load(KEY);
+  var h=location.hash.replace('#','');if(h==='updates')h='whatsnew';if(VIEWS.indexOf(h)>=0)S.view=h;
+  if(!S.session){signIn();return;}
+  app.innerHTML='<div class="center">'+(window.Inf?Inf.html(280):'<div class="spin" role="status" aria-label="Loading"></div>')+'</div>';
+  var p=PC?api('meAttach',{session:S.session,pc:PC}):Promise.resolve({ok:true});
+  p.then(function(r){
+    if(!r.ok&&!r.offline){
+      if(r.code==='signin'||/different Gmail/i.test(r.error||'')){api('meLogout',{session:S.session});store(KEY,null);S.session=null;signIn(r.code==='signin'?'':r.error);return null;}
+      toast(r.error,true);
+    }
+    return refresh(true);
+  });
+}
+function refresh(first){
+  return api('meData',{session:S.session}).then(function(r){
+    if(!r||!r.ok){
+      if(r&&r.offline){offline(r.error);return;}
+      if(r&&r.code&&r.code!=='signin'){offline(r.error);return;}
+      store(KEY,null);S.session=null;signIn(r&&r.code==='signin'?'':(r&&r.error));return;
+    }
+    S.data=r; badge();
+    if(first&&!r.user.avatar){pickFirst();return;}
+    render();
+  });
+}
+function offline(msg){
+  app.innerHTML='<div class="center"><div id="plug" class="plug" role="img" aria-label="A wall socket, and a plug lying on the floor at the end of its cord"></div><h1 class="disp" style="font-size:26px">You\'re offline</h1><p style="color:var(--ink3);max-width:380px">My Rasekh needs the internet. Plug back in and try again.</p><button class="btn" data-act="retry">Try again</button></div>';
+  var go=function(){try{window.HairlinePlug(document.getElementById('plug'),{play:!matchMedia('(prefers-reduced-motion: reduce)').matches});}catch(e){}};
+  if(window.HairlinePlug)go();else{var sc=document.createElement('script');sc.src='vendor/hairline-plug.js';sc.onload=go;document.head.appendChild(sc);}
+}
+
+/* ---------- sign in ---------- */
+var SI={step:'email',email:'',code:'',left:0,timer:0,masked:''};
+function signIn(msg){
+  SI.step='email';SI.code='';
+  app.innerHTML='<main class="si"><canvas id="smoke" aria-hidden="true"></canvas><div class="veil" aria-hidden="true"></div>'+
+    '<section class="si-card" aria-labelledby="sih"><div class="si-head"><span class="brand"><img src="../rasekh-favicon.svg" alt="">My Rasekh</span><span class="pill">Pro</span></div>'+
+    '<div id="sib"></div><ol class="steps" id="sist" aria-label="Sign-in steps"></ol></section></main>';
+  smoke(document.getElementById('smoke'));
+  siRender(msg);
+}
+function siSteps(){
+  var order=['email','code','in','pick'],idx=order.indexOf(SI.step);
+  document.getElementById('sist').innerHTML=['Gmail','Code',"You're in",'Buddy'].map(function(l,i){
+    return '<li class="'+(i===idx?'on':(i<idx?'done':''))+'"'+(i===idx?' aria-current="step"':'')+'><span>'+(i<idx?'✓':(i+1))+'</span>'+l+'</li>';}).join('');
+}
+function siRender(msg){
+  var b=document.getElementById('sib');if(!b)return;siSteps();
+  if(SI.step==='email'){
+    b.innerHTML='<form class="si-body" id="fmail" novalidate><h1 id="sih">Welcome back</h1>'+
+      '<p class="sub">Sign in with the Gmail you used to activate Rasekh. We email you a code, no password needed.</p>'+
+      '<div class="fl"><input id="gm" type="email" inputmode="email" autocomplete="email" placeholder=" " value="'+esc(SI.email)+'" required><label for="gm">Gmail address</label></div>'+
+      '<p class="err" id="merr" role="alert">'+esc(msg||'')+'</p>'+
+      '<button class="btn wide" type="submit" id="msend">Send my code <span class="arr" aria-hidden="true">→</span></button>'+
+      '<div class="or"><span></span>NOT PRO YET?<span></span></div>'+
+      '<div class="row"><a class="ghost" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="../#pricing" target="_blank" rel="noopener">Get Pro</a></div>'+
+      (PC?'':'<p class="note">Open My Rasekh from your name in the ASD ribbon to collect cards.</p>')+
+      '</form>';
+    var f=document.getElementById('fmail');f.addEventListener('submit',sendCode);
+    setTimeout(function(){var g=document.getElementById('gm');if(g&&!SI.email)g.focus();},50);
+  } else if(SI.step==='code'){
+    b.innerHTML='<div class="si-body">'+envelope()+
+      '<h1 id="sih" style="margin-top:6px;text-align:center;font-size:28px">Check your Gmail</h1>'+
+      '<p style="margin-top:4px;text-align:center;font-size:13px;color:var(--ink3)">We sent your sign-in code to</p>'+
+      '<p style="margin:2px 0 18px;text-align:center;font-weight:600;overflow-wrap:anywhere">'+esc(SI.masked||SI.email)+'</p>'+
+      '<label for="cd" style="display:block;font-size:12px;color:var(--ink3);margin-bottom:8px">Sign-in code</label>'+
+      '<input id="cd" class="code" value="'+esc(SI.code)+'" placeholder="STR-XXXX-XXXX" autocomplete="one-time-code" spellcheck="false" autocapitalize="characters" maxlength="13">'+
+      '<p class="err" id="cerr" role="alert" style="text-align:center;color:var(--mute)">Not there? Check Spam and press "Not spam".</p>'+
+      '<button class="btn wide" style="margin-top:4px;height:48px" id="cgo">Sign in <span class="arr" aria-hidden="true">→</span></button>'+
+      '<div class="links"><button type="button" data-act="siBack">Change Gmail</button><button type="button" class="rs" id="rs" data-act="resend"></button></div></div>';
+    var cd=document.getElementById('cd');
+    cd.addEventListener('input',function(){var v=fmtCode(cd.value);cd.value=v;SI.code=v;cd.classList.remove('bad');cd.classList.toggle('ok',v.length===13);if(v.length===13)verify();});
+    cd.addEventListener('keydown',function(e){if(e.key==='Enter')verify();});
+    document.getElementById('cgo').addEventListener('click',verify);
+    resendTick();setTimeout(function(){cd.focus();},60);
+  } else if(SI.step==='in'){
+    var d=S.data,pl=d&&d.plan;
+    b.innerHTML='<div class="si-body" style="min-height:300px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center">'+
+      '<div class="check" aria-hidden="true"><svg viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>'+
+      '<h1 id="sih" style="margin:24px 0 6px">You\'re in</h1><p style="color:var(--ink3)">Welcome back, '+esc(first(d&&d.user.name))+'.'+(pl?' '+planLine(pl):'')+'</p>'+
+      '<button class="btn" style="margin-top:26px;height:48px" data-act="siNext">'+(d&&d.user.avatar?'Open My Rasekh':'Pick your buddy')+' <span class="arr" aria-hidden="true">→</span></button></div>';
+  } else if(SI.step==='pick'){
+    b.innerHTML='<div class="si-body"><h1 id="sih" style="font-size:26px">Pick your buddy</h1>'+
+      '<p style="margin:6px 0 14px;font-size:13px;color:var(--ink3)">It shows on your page and next to your name in the ASD ribbon. You can change it later.</p>'+
+      '<div class="bgrid" role="group" aria-label="Buddies">'+Buddy.kinds.map(function(k){return '<button class="bpick" data-act="siBuddy" data-k="'+k+'" aria-pressed="'+(SI.buddy===k)+'" aria-label="'+Buddy.label(k)+'">'+Buddy.svg(k,56)+'</button>';}).join('')+'</div>'+
+      '<button class="btn wide" data-act="siDone"'+(SI.buddy?'':' disabled')+'>Open My Rasekh <span class="arr" aria-hidden="true">→</span></button></div>';
+  }
+}
+function planLine(p){if(p.forever)return 'Your Pro plan never expires.';if(p.status==='expired')return 'Your plan has ended. Renew it from My plan.';return 'Your plan has '+p.daysLeft+' days left.';}
+function envelope(){
+  return '<div class="env" aria-hidden="true"><div style="position:absolute;left:8px;top:28px;width:72px;height:48px;border-radius:8px;background:#2A2340;border:1px solid rgba(255,255,255,.12)"></div>'+
+  '<div style="position:absolute;left:19px;top:24px;width:50px;height:50px;border-radius:6px;background:#F4F1FF;display:flex;flex-direction:column;align-items:center;gap:5px;padding-top:8px;transform:translateY(-10px);animation:paper .7s cubic-bezier(.22,1,.36,1)"><span style="width:20px;height:20px;border-radius:10px;background:linear-gradient(135deg,#34D399,#8B5CF6)"></span><span style="width:24px;height:2px;background:#C4B5FD"></span><span style="width:16px;height:2px;background:#DDD6FE"></span></div>'+
+  '<svg viewBox="0 0 74 50" width="74" height="50" style="position:absolute;left:7px;top:27px"><path d="M1 2 37 26 73 2v39a8 8 0 0 1-8 8H9a8 8 0 0 1-8-8Z" fill="#332A4F"/><path d="m1 2 36 24L73 2M1 40l24-17m48 17L49 23" fill="none" stroke="rgba(255,255,255,.15)"/></svg>'+
+  '<div style="position:absolute;left:8px;top:28px;width:72px;height:32px;transform-origin:top;background:rgba(139,92,246,.45);clip-path:polygon(0 0,100% 0,50% 100%);transform:rotateX(180deg);animation:flap .6s cubic-bezier(.22,1,.36,1)"></div></div>';
+}
+function fmtCode(v){var r=v.toUpperCase().replace(/[^A-Z0-9]/g,'');if(r.indexOf('STR')===0)r=r.slice(3);r=r.slice(0,8);if(!r.length)return '';var o='STR-'+r.slice(0,4);if(r.length>4)o+='-'+r.slice(4);return o;}
+function sendCode(e){
+  if(e)e.preventDefault();
+  var g=document.getElementById('gm'),em=(g?g.value:SI.email).trim().toLowerCase(),err=document.getElementById('merr');
+  if(!/^[^\s@]+@(gmail|googlemail)\.com$/.test(em)){if(err)err.textContent='Type the Gmail address you used with Rasekh (name@gmail.com).';if(g)g.focus();return;}
+  SI.email=em;var bt=document.getElementById('msend');if(bt){bt.disabled=true;bt.firstChild.textContent='Sending… ';}
+  api('meStart',{gmail:em,pc:PC||undefined}).then(function(r){
+    if(!r.ok){if(bt){bt.disabled=false;bt.firstChild.textContent='Send my code ';}if(err)err.textContent=r.error;return;}
+    SI.masked=r.masked||em;SI.step='code';SI.code='';startResend();siRender();
+  });
+}
+function startResend(){clearInterval(SI.timer);SI.left=30;SI.timer=setInterval(function(){SI.left--;if(SI.left<=0){SI.left=0;clearInterval(SI.timer);}resendTick();},1000);}
+function resendTick(){var b=document.getElementById('rs');if(!b)return;b.disabled=SI.left>0;b.textContent=SI.left>0?'Resend in '+SI.left+'s':'Resend code';}
+var verifying=false;
+function verify(){
+  var cd=document.getElementById('cd'),m=document.getElementById('cerr');if(!cd||verifying)return;
+  if(SI.code.length!==13){cd.classList.remove('bad');void cd.offsetWidth;cd.classList.add('bad');m.style.color='var(--red)';m.textContent='Type the full code: STR-XXXX-XXXX';return;}
+  verifying=true;m.style.color='var(--mute)';m.textContent='Checking…';
+  api('meVerify',{gmail:SI.email,code:SI.code,pc:PC||undefined}).then(function(r){
+    verifying=false;
+    if(!r.ok){cd.classList.remove('ok','bad');void cd.offsetWidth;cd.classList.add('bad');m.style.color='var(--red)';m.textContent=r.error;cd.select();return;}
+    clearInterval(SI.timer);S.session=r.session;store(KEY,r.session);
+    api('meData',{session:S.session}).then(function(d){if(d.ok){S.data=d;badge();}SI.step='in';siRender();});
+  });
+}
+function pickFirst(){signIn();SI.step='pick';SI.buddy=null;siRender();}
+
+/* WebGL smoke (port of the owner's shader), sign-in screen only */
+function smoke(cv){
+  if(!cv)return;var gl=cv.getContext('webgl');if(!gl)return;
+  var VS='attribute vec4 a;void main(){gl_Position=a;}';
+  var FS='precision mediump float;uniform vec2 R;uniform float T;uniform vec2 M;void main(){vec2 c=(2.0*gl_FragCoord.xy-R)/min(R.x,R.y);float t=T*0.5;vec2 m=2.0*(M/R)-1.0;vec2 d=c;for(float i=1.0;i<8.0;i++){d.x+=0.5/i*cos(i*2.0*d.y+t+m.x*3.1415);d.y+=0.5/i*cos(i*2.0*d.x+t+m.y*3.1415);}float w=abs(sin(d.x+d.y+t));float g=smoothstep(0.9,0.2,w);gl_FragColor=vec4(vec3(0.486,0.227,0.929)*g,1.0);}';
+  function sh(t,s){var x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);return x;}
+  var p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,VS));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(p);gl.useProgram(p);
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,-1,1,1,-1,1,1]),gl.STATIC_DRAW);
+  var a=gl.getAttribLocation(p,'a');gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);
+  var uR=gl.getUniformLocation(p,'R'),uT=gl.getUniformLocation(p,'T'),uM=gl.getUniformLocation(p,'M');
+  var t0=Date.now(),mouse=null,reduce=matchMedia('(prefers-reduced-motion: reduce)').matches,dpr=Math.min(window.devicePixelRatio||1,1.5);
+  cv.parentNode.addEventListener('mousemove',function(e){var r=cv.getBoundingClientRect();mouse=[(e.clientX-r.left)*dpr,(r.height-(e.clientY-r.top))*dpr];});
+  (function frame(){
+    if(!document.body.contains(cv))return;
+    var w=Math.round(cv.clientWidth*dpr),h=Math.round(cv.clientHeight*dpr);if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}
+    gl.viewport(0,0,w,h);gl.uniform2f(uR,w,h);gl.uniform1f(uT,reduce?4:(Date.now()-t0)/1000);var m=mouse||[w/2,h/2];gl.uniform2f(uM,m[0],m[1]);gl.drawArrays(gl.TRIANGLES,0,6);
+    if(!reduce)requestAnimationFrame(frame);
+  })();
+}
+
+/* ---------- app shell ---------- */
+function render(){
+  var d=S.data;if(!d)return;
+  var v=S.view;
+  var html='<div class="app"><div class="dockbar"><nav class="dock" id="dock" aria-label="My Rasekh menu">'+
+    VIEWS.map(function(id){return '<div class="dk'+(id===v?' on':'')+'" data-id="'+id+'"><button data-act="go" data-v="'+id+'" aria-label="'+LABEL[id]+'"'+(id===v?' aria-current="page"':'')+'>'+ico(ICON[id])+
+      (id==='notifications'&&d.unread>0?'<span class="badge" aria-label="'+d.unread+' unread">'+d.unread+'</span>':'')+(id==='whatsnew'&&updHas()?'<span class="gdot" aria-label="Update ready"></span>':'')+'</button><span class="tip" role="tooltip">'+LABEL[id]+'</span><span class="dot"></span></div>';}).join('')+
+    '</nav><button class="dockx" data-act="close" aria-label="Close My Rasekh">'+ico(ICON.x,2)+'</button></div><div class="dockpad"></div><div class="wrap">';
+  html+=(v==='home'?homeView():'<div class="narrow view">'+(v==='notifications'?notifView():v==='whatsnew'?newView():v==='plan'?planView():v==='cards'?cardsView():profileView())+'</div>');
+  html+='</div></div>';
+  app.innerHTML=html;
+  dockMagnify();
+  if(v==='plan')startPrint();
+  if(v==='home')mountFeedback();
+  if(v==='whatsnew'||v==='home')loadVersions();
+  if(v==='cards')loadCards();
+  startCountdown();
+  Buddy.refresh();
+}
+function go(v){if(VIEWS.indexOf(v)<0)v='home';S.view=v;history.replaceState(null,'','#'+v);render();window.scrollTo(0,0);}
+window.addEventListener('hashchange',function(){var h=location.hash.replace('#','');if(S.data&&VIEWS.indexOf(h)>=0&&h!==S.view){S.view=h;render();}});
+
+/* magnifying dock (mouse x -> size), labels on the nearest item */
+function dockMagnify(){
+  var nav=document.getElementById('dock');if(!nav||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  var items=[].slice.call(nav.querySelectorAll('.dk'));
+  nav.addEventListener('mousemove',function(e){
+    var best=-1,bd=1e9;
+    items.forEach(function(it,i){var b=it.querySelector('button'),r=it.getBoundingClientRect(),c=r.left+r.width/2,dd=Math.abs(e.clientX-c),s=1+0.55*Math.max(0,1-dd/120),base=innerWidth<=640?40:44;b.style.width=b.style.height=Math.round(base*s)+'px';if(dd<bd){bd=dd;best=i;}});
+    items.forEach(function(it,i){it.classList.toggle('tipon',i===best&&bd<30);});
+  });
+  nav.addEventListener('mouseleave',function(){items.forEach(function(it){var b=it.querySelector('button');b.style.width=b.style.height='';it.classList.remove('tipon');});});
+}
+
+/* ---------- home ---------- */
+function homeView(){
+  var d=S.data,u=d.user,p=d.plan||{},c=d.cards,h=new Date().getHours();
+  var greet=h<5?'Good evening,':h<12?'Good morning,':h<18?'Good afternoon,':'Good evening,';
+  var notes=(d.notifications||[]).slice(0,6);
+  var bub=d.unread>0?'<button class="bubble" data-act="go" data-v="notifications">'+d.unread+' new for you!</button>':'';
+  return '<div class="home view">'+
+  '<section class="hero"><div class="who"><div class="bob">'+Buddy.svg(u.avatar||'beam',220)+'</div>'+bub+'</div>'+
+  '<div class="hello"><p class="g">'+greet+'</p><h1>'+esc(first(u.name))+'</h1>'+
+  '<p class="mail">'+esc(u.gmail)+' · <button class="lnk" data-act="go" data-v="profile">Change buddy</button></p>'+
+  '<div class="stats">'+
+   '<button class="stat tile" data-act="go" data-v="plan"><b>'+(p.forever?'∞':(p.status==='expired'?'0':esc(p.daysLeft)))+'</b><span>'+(p.forever?'forever':'days left')+'</span></button>'+
+   '<button class="stat tile" data-act="go" data-v="cards"><b>'+(c?esc(c.have)+'/'+esc(c.total):'–')+'</b><span>cards</span></button>'+
+   '<button class="stat tile" data-act="go" data-v="whatsnew"><b id="verstat">'+esc(INSTALLED||'…')+'</b><span>'+(INSTALLED?'installed':'latest')+'</span></button>'+
+  '</div></div></section>'+
+  (p.status==='expired'?'<p class="warn">Your plan has ended. <button class="lnk" data-act="go" data-v="plan">Renew it</button> to get Pro tools and updates back.</p>':p.status==='blocked'?'<p class="warn">Access is paused. Contact ENG/ AL-BARAA MOHUMMED.</p>':'')+
+  '<section class="sec"><div class="shead"><h2>Notifications</h2><button class="lnk" data-act="go" data-v="notifications">See all <span aria-hidden="true">→</span></button></div>'+
+  (notes.length?'<div class="nrow">'+notes.map(function(n,i){var t=TINTS[i%4];return '<button class="ncard tile'+(n.read?'':' unread')+'" data-act="openNote" data-id="'+esc(n.id)+'"><span class="bar" style="background:'+t[1]+'"></span><h3>'+esc(n.title)+'</h3><small>'+esc(ago(n.date))+(n.read?'':' · new')+'</small></button>';}).join('')+'</div>'
+   :'<p class="empty">No notifications yet. News from Rasekh shows up here.</p>')+'</section>'+
+  ((d.comingSoon||[]).length?'<section class="soon" aria-label="Coming soon"><span class="k">COMING SOON</span>'+d.comingSoon.map(function(s){return '<div><p>'+esc(s.title)+'</p><small>'+esc(s.text)+'</small></div>';}).join('')+'</section>':'')+
+  '<div class="duo"><section class="wn tile" id="wncard"><p class="k">What\'s New</p><h3>Loading…</h3></section>'+
+  '<section class="fbwrap tile" id="fbmount"></section></div>'+
+  '</div>';
+}
+
+/* ---------- feedback slider ---------- */
+var FBS=[
+ {id:'bad',bg:'#FC7359',ink:'#790B02',track:'#FC5B3E',ew:34,eh:34,er:'50%',rot:180,word:'BAD',note:'#8A1405',left:'-2px',text:'Bad'},
+ {id:'ok',bg:'#DFA342',ink:'#482103',track:'#B07615',ew:52,eh:12,er:'20px',rot:180,word:'NOT BAD',note:'#5A2E04',left:'calc(50% - 20px)',text:'Not bad'},
+ {id:'good',bg:'#9FBE59',ink:'#0B2B03',track:'#698B1B',ew:54,eh:54,er:'50%',rot:0,word:'GOOD',note:'#24400A',left:'calc(100% - 38px)',text:'Good'}
+];
+var FB={i:2,sent:false,comment:''};
+function mountFeedback(){
+  var m=document.getElementById('fbmount');if(!m)return;
+  var c=FBS[FB.i],smile='<path d="M10 30 Q50 70 90 30" stroke-width="12" stroke-linecap="round" fill="none"';
+  m.innerHTML='<div class="fb" style="background:'+c.bg+'"><h3 style="color:'+c.ink+'">How is Rasekh working for you?</h3>'+
+   '<div class="face" aria-hidden="true"><div class="eyes"><span style="width:'+c.ew+'px;height:'+c.eh+'px;border-radius:'+c.er+';background:'+c.ink+'"></span><span style="width:'+c.ew+'px;height:'+c.eh+'px;border-radius:'+c.er+';background:'+c.ink+'"></span></div>'+
+   '<svg viewBox="0 0 100 60" width="44" height="28" style="transform:rotate('+c.rot+'deg);margin-top:6px">'+smile+' stroke="'+c.ink+'"/></svg></div>'+
+   '<p class="word" style="color:'+c.note+'" aria-live="polite">'+c.word+'</p>'+
+   '<div class="track" role="radiogroup" aria-label="Your rating"><i style="background:'+c.track+'"></i>'+
+   FBS.map(function(s,i){return '<button role="radio" aria-checked="'+(i===FB.i)+'" aria-label="'+s.text+'" data-act="fbPick" data-i="'+i+'" style="background:'+c.track+'"></button>';}).join('')+
+   '<span class="knob" style="left:'+c.left+';background:'+c.ink+'"><svg viewBox="0 0 100 60" width="24" height="15" style="transform:rotate('+c.rot+'deg)">'+smile+' stroke="'+c.bg+'"/></svg></span></div>'+
+   '<div class="labels">'+FBS.map(function(s,i){return '<span style="color:'+c.ink+';opacity:'+(i===FB.i?1:.8)+'">'+s.text+'</span>';}).join('')+'</div>'+
+   (FB.sent?'<p class="thanks" style="color:'+c.ink+'" role="status">Thanks! Your rating and note go straight to the Rasekh team.</p>'
+   :'<label for="fbc" style="color:'+c.ink+'">Tell me more (optional)</label><textarea id="fbc" rows="2" maxlength="1000" placeholder="Something not working? An idea?">'+esc(FB.comment)+'</textarea>'+
+    '<button class="send" data-act="fbSend" style="background:'+c.ink+';color:'+c.bg+'">Send</button>')+
+   '</div>';
+  var ta=document.getElementById('fbc');if(ta)ta.addEventListener('input',function(){FB.comment=ta.value;});
+}
+function fbSend(btn){
+  btn.disabled=true;btn.textContent='Sending…';
+  api('meFeedback',{session:S.session,rating:FBS[FB.i].id,comment:FB.comment.trim(),version:INSTALLED}).then(function(r){
+    if(!r.ok){btn.disabled=false;btn.textContent='Send';toast(r.error,true);return;}
+    FB.sent=true;FB.comment='';mountFeedback();
+  });
+}
+
+/* ---------- notifications ---------- */
+function notifView(){
+  var list=S.data.notifications||[];
+  return '<section class="sec"><button class="lnk" data-act="go" data-v="home" style="align-self:flex-start">← Home</button><div class="sech"><h2>Notifications</h2>'+
+   (S.data.unread>0?'<button class="outline" data-act="readAll">Mark all as read</button>':'')+'</div>'+
+   (list.length?list.map(function(n,i){var t=TINTS[i%4],l=safeUrl(n.link),im=safeUrl(n.image);
+     return '<article class="nitem'+(n.read?'':' unread')+'" id="n-'+esc(n.id)+'" data-act="readOne" data-id="'+esc(n.id)+'"><span class="ic" style="background:'+t[0]+';color:'+t[1]+'">'+'<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+ICON.msg+'"/></svg></span>'+
+      '<div class="tx"><time datetime="'+esc(n.date)+'">'+esc(ago(n.date))+'</time><h3>'+esc(n.title)+'</h3><p>'+esc(n.text)+'</p>'+
+      (im?'<img src="'+esc(im)+'" alt="" loading="lazy" referrerpolicy="no-referrer">':'')+
+      (l?'<a href="'+esc(l)+'" target="_blank" rel="noopener">Open link <span aria-hidden="true">→</span></a>':'')+'</div>'+
+      (n.read?'':'<span class="udot" aria-label="Unread"></span>')+'</article>';}).join('')
+   :'<p class="empty">No notifications yet. News from Rasekh shows up here.</p>')+'</section>';
+}
+function markRead(ids){
+  var d=S.data,ch=false;(d.notifications||[]).forEach(function(n){if(!n.read&&(ids===true||ids.indexOf(n.id)>=0)){n.read=true;ch=true;}});
+  if(!ch)return;d.unread=(d.notifications||[]).filter(function(n){return !n.read;}).length;badge();
+  api('meRead',ids===true?{session:S.session,all:true}:{session:S.session,ids:ids}).then(function(r){if(r&&r.ok&&typeof r.unread==='number'&&r.unread!==d.unread){d.unread=r.unread;badge();}});
+}
+
+/* ---------- what's new ---------- */
+function loadVersions(){
+  var done=function(){var v=S.versions||[];
+    var vs=document.getElementById('verstat');if(vs&&!INSTALLED&&v[0])vs.textContent=v[0].ver;
+    var w=document.getElementById('wncard');
+    if(w&&v[0])w.innerHTML='<p class="k">What\'s New</p><h3>v'+esc(v[0].ver)+' · '+esc(v[0].title)+'</h3><ul>'+v[0].items.slice(0,3).map(function(t){return '<li>'+esc(t)+'</li>';}).join('')+'</ul><button class="btn" style="align-self:flex-start;margin-top:8px;height:40px;font-size:13px" data-act="go" data-v="whatsnew">All versions <span class="arr" aria-hidden="true">→</span></button>';
+    var t=document.getElementById('tl'),ab=document.getElementById('allv');if(ab)ab.hidden=S.allVersions||v.length<=4;
+    if(t)t.innerHTML=(S.allVersions?v:v.slice(0,4)).map(function(x){return '<div class="tl"><div class="rail"><b></b><i></i></div><div class="body"><div><span class="ver">v'+esc(x.ver)+'</span><span class="date">'+esc(fdate(x.date))+'</span>'+(INSTALLED&&x.ver===INSTALLED?'<span class="tag inst">Installed</span>':'')+'</div><h3>'+esc(x.title)+'</h3><ul>'+x.items.map(function(i){return '<li>'+esc(i)+'</li>';}).join('')+'</ul></div></div>';}).join('');
+  };
+  if(S.versions){done();return;}
+  fetch('whatsnew.json',{cache:'no-cache'}).then(function(r){return r.json();}).then(function(j){S.versions=j.versions||[];done();}).catch(function(){S.versions=[];});
+}
+function newView(){return '<section class="sec"><button class="lnk" data-act="go" data-v="home" style="align-self:flex-start">← Home</button><h2>What\'s New</h2><div id="updbox">'+updHtml()+'</div><div id="tl" style="margin-top:8px">'+(window.Inf?Inf.html(90):'<div class="spin" role="status" aria-label="Loading"></div>')+'</div><button class="outline" id="allv" data-act="allVersions" style="align-self:flex-start" hidden>See all versions</button></section>';}
+/* ---------- updates (the add-in does the work, the page shows it) ---------- */
+function updHas(){var u=S.upd;return !!(u&&(u.state==='available'||u.state==='downloading'||u.state==='ready'));}
+function updAsk(cmd){post({type:'update',cmd:cmd,do:cmd});}
+function pct(p){if(p==null||p<0)return -1;return p<=1?Math.round(p*100):Math.round(p);}
+var DLI='M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4';
+function mb(n){return (n/1048576).toFixed(1);}
+function dlMeta(u){var p=pct(u.progress),v='v'+esc(u.latest||'');
+  if(u.bytes>0&&p>0)return v+' · '+p+'% · '+mb(u.bytes)+' of '+mb(u.bytes/(p/100))+' MB';
+  if(u.bytes>0)return v+' · '+mb(u.bytes)+' MB';
+  return v+(p>=0?' · '+p+'%':'');}
+function updHtml(){
+  if(!WV) return '<div class="ubox"><h3>Updates</h3><p>Rasekh Pro updates itself inside ASD. Open My Rasekh from your name in the ASD ribbon to check for updates.</p></div>';
+  var u=S.upd||{state:'idle'};
+  var notes=(u.notes||[]).slice(0,4).map(function(n){return '<li>'+esc(n)+'</li>';}).join('');
+  switch(u.state){
+    case 'checking': return '<div class="ubox"><div class="uring" role="status" aria-label="Checking"></div><h3>Checking for updates…</h3></div>';
+    case 'available': return '<div class="ubox"><h3>New update · v'+esc(u.latest)+'</h3>'+(notes?'<ul>'+notes+'</ul>':'')+
+      '<!-- uiverse.io: themrsami/horrible-fish-20 --><button class="ec" data-act="updDownload"><span class="ec-in"><span class="ec-tile"><i class="glow"></i><i class="face"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+DLI+'"/></svg></i></span><span class="ec-t"><b>Update now</b><small>v'+esc(u.latest)+' · installs when you close ASD</small></span><span class="ec-d"><i></i><i></i><i></i></span></span></button></div>';
+    case 'downloading': return '<div class="ubox" id="udl"><!-- uiverse.io: alexruix/big-octopus-60 --><div class="dl" role="status" aria-label="Downloading"><span class="dl-t">Downloading</span><span class="dl-l"></span></div><p class="meta" id="udlmeta">'+dlMeta(u)+'</p><p>Keep working. The file is checked before it\'s used.</p></div>';
+    case 'ready': return '<div class="ubox"><div class="ucheck" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><h3>Ready to install</h3><p>v'+esc(u.latest)+' installs by itself when you close ASD. Your shortcuts, views and license stay.</p></div>';
+    case 'error': return '<div class="ubox"><div class="ucheck err" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 7v6M12 17h.01"/></svg></div><h3>Something went wrong</h3><p>'+esc(u.error||u.message||'Please try again in a minute.')+'</p><button class="uagain" data-act="updCheck">Check again</button></div>';
+    case 'uptodate': return '<div class="ubox"><div class="ucheck" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><h3>You\'re up to date</h3><p>'+(u.installed?'Rasekh '+esc(u.installed)+'.':'')+'</p><button class="uagain" data-act="updCheck">Check again</button></div>';
+    default: return '<div class="ubox"><h3>Updates</h3><p>'+(u.installed?'You have Rasekh '+esc(u.installed)+'.':'')+'</p><button class="uagain" data-act="updCheck">Check for updates</button></div>';
+  }
+}
+function updShow(){var b=document.getElementById('updbox'),m=document.getElementById('udlmeta');if(m&&S.upd&&S.upd.state==='downloading')m.innerHTML=dlMeta(S.upd);else if(b)b.innerHTML=updHtml();var w=document.querySelector('.dk[data-id="whatsnew"] button');if(w){var g=w.querySelector('.gdot');if(updHas()&&!g){w.insertAdjacentHTML('beforeend','<span class="gdot" aria-label="Update ready"></span>');}else if(!updHas()&&g)g.remove();}
+  var vs=document.getElementById('verstat');if(vs&&S.upd&&S.upd.installed){vs.textContent=S.upd.installed;var l=vs.nextElementSibling;if(l)l.textContent=updHas()?'update ready':'installed';}}
+
+/* ---------- plan ---------- */
+var PLANS=[{id:'pro1m',label:'1 month',usd:5},{id:'pro3m',label:'3 months',usd:10},{id:'pro1y',label:'1 year',usd:48}];
+var pick='pro3m';
+function planView(){
+  var d=S.data,p=d.plan||{},u=d.user,o=d.offer;
+  var pct=p.forever?100:(p.totalDays?Math.max(0,Math.min(100,Math.round(100*p.daysLeft/p.totalDays))):0);
+  var h='<section class="sec" style="gap:16px"><button class="lnk" data-act="go" data-v="home" style="align-self:flex-start">← Home</button><h2>My plan</h2>';
+  if(o&&o.title&&(!o.endsAt||pd(o.endsAt)>new Date())){
+    h+='<div class="offer"><div class="t"><p class="k">OFFER FOR YOU</p><h3>'+esc(o.title)+'</h3><p>'+esc(o.text||'')+'</p></div>'+
+     (o.endsAt?'<div class="cd" id="cd" data-end="'+esc(o.endsAt)+'" aria-label="Offer ends in"></div>':'')+
+     '<button class="gold" data-act="order" data-plan="'+esc(o.plan||'pro1y')+'">Get the offer <span aria-hidden="true">→</span></button></div>';
+  }
+  h+='<div class="prow"><div class="printer"><div class="phead"><span><i class="led" id="led"></i>RASEKH PRINTER</span><button data-act="reprint">Print again</button></div><div class="slot"></div>'+
+   '<div class="paperw"><div class="roll" id="roll"><div class="rcpt"><p class="h">RASEKH · PRO</p><p class="s">receipt for '+esc(u.name)+'</p>'+
+   '<dl>'+(p.receiptNo?'<dt>NO.</dt><dd>'+esc(p.receiptNo)+'</dd>':'')+'<dt>PLAN</dt><dd>'+esc(p.name||'Pro')+'</dd><dt>GMAIL</dt><dd class="gm">'+esc(u.gmail)+'</dd><dt>START</dt><dd>'+esc(fdate(p.start)||'–')+'</dd>'+
+   '<dt>EXPIRES</dt><dd>'+(p.forever?'Never':esc(fdate(p.expiry)||'–'))+'</dd><dt>DAYS LEFT</dt><dd class="dl">'+(p.forever?'∞':esc(p.daysLeft==null?'–':p.daysLeft)+(p.totalDays?' / '+esc(p.totalDays):''))+'</dd></dl>'+
+   '<div class="pb"><i style="width:'+pct+'%"></i></div>'+barcode(p.barcode||'')+'<p class="bc">'+esc(cleanBar(p.barcode||''))+'</p>'+
+   (p.status==='active'||p.status==='forever'||p.forever?'<div style="text-align:center"><span class="stampx">APPROVED</span></div>':'')+
+   '</div><div class="zig"></div></div></div></div>'+
+   '<div class="box renew"><h3>'+(p.forever?'Your plan never expires':'Renew your plan')+'</h3><p>Pick a plan. You pay with InstaPay, then the new code comes to your Gmail.</p>'+
+   PLANS.map(function(x){return '<button class="plan" data-act="pickPlan" data-plan="'+x.id+'" aria-pressed="'+(pick===x.id)+'"><span>'+x.label+'</span><span><b>$'+x.usd+'</b><small class="egp" data-plan="'+x.id+'"></small></span></button>';}).join('')+
+   '<!-- From Uiverse.io by Admin12121 - https://uiverse.io/Admin12121/plastic-goose-38 | MIT License, Copyright (c) Admin12121 (Admin12121) -->'+
+   '<button class="ip-pay" data-act="order" aria-label="Pay with InstaPay"><span class="ip-left"><span class="ip-card"><span class="ip-card-line"></span><span class="ip-buttons"></span></span><span class="ip-post"><span class="ip-post-line"></span><span class="ip-screen"><span class="ip-dollar">EGP</span></span><span class="ip-numbers"></span><span class="ip-numbers2"></span></span></span>'+
+   '<span class="ip-right"><span class="ip-new">Pay with InstaPay</span><svg viewBox="0 0 24 24" class="ip-arrow" aria-hidden="true" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7 M8 7h9v9"/></svg></span></button>'+
+   '</div></div>';
+  h+='<div class="prow"><div class="box" style="flex:2 1 340px"><h3>Included in your plan</h3><div class="chips">'+(p.tools||[]).concat(['Auto-updates','Reward cards']).map(function(t){return '<span>'+esc(t)+'</span>';}).join('')+'</div></div>'+
+   '<div class="box" style="flex:1 1 260px;gap:10px"><h3>Plan history</h3>'+((d.history||[]).length?d.history.map(function(x){var col=x.status==='active'?'var(--green)':'var(--mute)';return '<div class="hist"><span><b>'+esc(x.name)+'</b><small>'+esc(fdate(x.start))+(x.end?' – '+esc(fdate(x.end)):'')+'</small></span><span style="color:'+col+';font-weight:600">'+esc(cap(x.status))+'</span></div>';}).join(''):'<p>Your plans show here.</p>')+'</div></div>';
+  h+='</section>';
+  loadRate();
+  return h;
+}
+function cap(s){s=String(s||'');return s.charAt(0).toUpperCase()+s.slice(1);}
+function startPrint(){
+  var r=document.getElementById('roll'),l=document.getElementById('led');if(!r)return;
+  r.classList.remove('go');void r.offsetWidth;r.classList.add('go');if(l)l.classList.remove('done');
+  clearTimeout(startPrint.t);startPrint.t=setTimeout(function(){var l2=document.getElementById('led');if(l2)l2.classList.add('done');},2800);
+}
+var cdTimer=0;
+function startCountdown(){
+  clearInterval(cdTimer);var el=document.getElementById('cd');if(!el)return;var end=pd(el.getAttribute('data-end'));if(!end)return;
+  function z(n){return (n<10?'0':'')+n;}
+  function tick(){var e=document.getElementById('cd');if(!e){clearInterval(cdTimer);return;}var ms=Math.max(0,end-Date.now()),d=Math.floor(ms/864e5),h=Math.floor(ms/36e5)%24,m=Math.floor(ms/6e4)%60;
+    e.innerHTML=[[z(d),'DAYS'],[z(h),'HRS'],[z(m),'MIN']].map(function(t){return '<div><b>'+t[0]+'</b><span>'+t[1]+'</span></div>';}).join('');}
+  tick();cdTimer=setInterval(tick,30000);
+}
+function loadRate(){
+  var fill=function(){if(!S.rate||!S.rate.prices)return;[].forEach.call(document.querySelectorAll('.egp'),function(e){var v=S.rate.prices[e.getAttribute('data-plan')];if(v)e.textContent='≈ '+v.toLocaleString('en-US')+' EGP';});};
+  if(S.rate){setTimeout(fill,0);return;}
+  api('rate').then(function(r){if(r.ok){S.rate=r;fill();}});
+}
+
+/* Code128-B barcode as SVG */
+var C128=['212222','222122','222221','121223','121322','131222','122213','122312','132212','221213','221312','231212','112232','122132','122231','113222','123122','123221','223211','221132','221231','213212','223112','312131','311222','321122','321221','312212','322112','322211','212123','212321','232121','111323','131123','131321','112313','132113','132311','211313','231113','231311','112133','112331','132131','113123','113321','133121','313121','211331','231131','213113','213311','213131','311123','311321','331121','312113','312311','332111','314111','221411','431111','111224','111422','121124','121421','141122','141221','112214','112412','122114','122411','142112','142211','241211','221114','413111','241112','134111','111242','121142','121241','114212','124112','124211','411212','421112','421211','212141','214121','412121','111143','111341','131141','114113','114311','411113','411311','113141','114131','311141','411131','211412','211214','211232','2331112'];
+function cleanBar(s){return String(s).toUpperCase().replace(/[^\x20-\x7E]/g,'').slice(0,40);}
+function barcode(s){
+  s=cleanBar(s);if(!s)return '';
+  var codes=[104],sum=104;for(var i=0;i<s.length;i++){var c=s.charCodeAt(i)-32;codes.push(c);sum+=c*(i+1);}codes.push(sum%103);codes.push(106);
+  var x=10,bars='';codes.forEach(function(c){var p=C128[c];for(var j=0;j<p.length;j++){var w=+p[j];if(j%2===0)bars+='<rect x="'+x+'" y="0" width="'+w+'" height="50"/>';x+=w;}});
+  return '<svg viewBox="0 0 '+(x+10)+' 50" preserveAspectRatio="none" aria-label="Plan barcode" role="img"><g fill="#1A1530">'+bars+'</g></svg>';
+}
+
+/* ---------- InstaPay order (same server actions as the website popup) ---------- */
+var ORD=null;
+function orderOpen(plan){
+  ORD={plan:plan||pick,step:'confirm'};orderRender();
+}
+function orderRender(msg){
+  var m=document.getElementById('modal');if(!m){m=document.createElement('div');m.id='modal';m.className='modal';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.setAttribute('aria-labelledby','mh');document.body.appendChild(m);}
+  var pl=PLANS.filter(function(x){return x.id===ORD.plan;})[0]||PLANS[1],u=S.data.user,h='<div class="mcard"><button class="lnk x" data-act="orderClose" aria-label="Close">'+'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="'+ICON.x+'"/></svg></button>';
+  if(ORD.step==='confirm'){
+    h+='<h3 id="mh">Renew: Pro · '+esc(pl.label)+'</h3><p style="color:var(--ink3);font-size:13px">For '+esc(u.name)+' · '+esc(u.gmail)+'</p>'+
+     '<p class="amt">$'+pl.usd+(S.rate&&S.rate.prices&&S.rate.prices[pl.id]?'<small>≈ '+S.rate.prices[pl.id].toLocaleString('en-US')+' EGP today</small>':'')+'</p>'+
+     '<p style="color:var(--red);font-size:12px;min-height:16px" role="alert">'+esc(msg||'')+'</p>'+
+     '<button class="btn" data-act="orderMake">Continue to InstaPay <span class="arr" aria-hidden="true">→</span></button>';
+  } else if(ORD.step==='pay'){
+    var r=ORD.r;
+    h+='<h3 id="mh">Pay with InstaPay</h3><p class="amt">'+esc(Number(r.amountEgp).toLocaleString('en-US'))+'<small>EGP</small></p>'+
+     '<p style="font-size:12px;color:var(--mute)">Your order code</p><div class="copy"><span>'+esc(r.order)+'</span><button data-act="copy" data-t="'+esc(r.order)+'">Copy</button></div>'+
+     '<ol><li>Press the button below to open InstaPay.</li><li>Type the amount: '+esc(r.amountEgp)+' EGP.</li><li>Press "Add Reason for Transfer" and write '+esc(r.order)+'.</li><li>Send, then copy the Reference number from the bottom of the receipt.</li></ol>'+
+     '<button class="ip-pay" data-act="payLink" aria-label="Pay with InstaPay"><span class="ip-left"><span class="ip-card"><span class="ip-card-line"></span><span class="ip-buttons"></span></span><span class="ip-post"><span class="ip-post-line"></span><span class="ip-screen"><span class="ip-dollar">EGP</span></span><span class="ip-numbers"></span><span class="ip-numbers2"></span></span></span><span class="ip-right"><span class="ip-new">Pay with InstaPay</span><svg viewBox="0 0 24 24" class="ip-arrow" aria-hidden="true" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7 M8 7h9v9"/></svg></span></button>'+
+     '<label for="ref" style="font-size:12px;color:var(--mute)">Reference number from the receipt</label><input id="ref" class="inp" inputmode="numeric" autocomplete="off" placeholder="e.g. 571810721771">'+
+     '<p style="color:var(--red);font-size:12px;min-height:16px" role="alert">'+esc(msg||'')+'</p>'+
+     '<button class="btn" data-act="orderPaid">I paid, send it</button>';
+  } else {
+    h+='<div style="text-align:center;padding:10px 0"><div class="check" style="margin:0 auto" aria-hidden="true"><svg viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>'+
+     '<h3 id="mh" style="margin-top:18px">Thanks, we got it</h3><p style="color:var(--ink3);font-size:13px;margin-top:6px">We check the payment, then your new code comes to '+esc(u.gmail)+'. Check Spam too.</p>'+
+     '<button class="btn" style="margin-top:18px" data-act="orderClose">Done</button></div>';
+  }
+  m.innerHTML=h+'</div>';
+  var f=m.querySelector('.btn,.inp');if(f)f.focus();
+}
+function orderMake(b){
+  b.disabled=true;var u=S.data.user;
+  api('order',{name:u.name,gmail:u.gmail,plan:ORD.plan}).then(function(r){b.disabled=false;if(!r.ok){orderRender(r.error);return;}ORD.r=r;ORD.step='pay';orderRender();});
+}
+function orderPaid(b){
+  var v=(document.getElementById('ref').value||'').replace(/\s+/g,'');
+  if(!/^\d{6,20}$/.test(v)){orderRender('Type the Reference number from the receipt (6 to 20 digits).');document.getElementById('ref').value=v;return;}
+  b.disabled=true;
+  api('orderPaid',{order:ORD.r.order,gmail:S.data.user.gmail,reference:v}).then(function(r){b.disabled=false;if(!r.ok){orderRender(r.error);return;}ORD.step='done';orderRender();});
+}
+function orderClose(){var m=document.getElementById('modal');if(m)m.remove();ORD=null;}
+
+/* ---------- cards ---------- */
+function cardsView(){
+  var c=S.data.cards;
+  if(!c)return '<section class="sec"><button class="lnk" data-act="go" data-v="home" style="align-self:flex-start">← Home</button><h2>My cards</h2><p class="empty">Reward cards are part of Pro. They show up here.</p></section>';
+  var pct=c.total?Math.round(100*c.have/c.total):0,left=Math.max(0,c.total-c.have);
+  return '<section class="sec" style="gap:14px"><button class="lnk" data-act="go" data-v="home" style="align-self:flex-start">← Home</button><h2>My cards</h2>'+
+   '<p style="font-size:13px;color:var(--ink3)">Collection '+esc(c.collection||'01')+(c.name?' · '+esc(c.name):'')+' · '+esc(c.have)+' of '+esc(c.total)+' found.</p>'+
+   (S.data.user.pc?'':'<p class="warn">Open My Rasekh from your name in the ASD ribbon to collect new cards. Here you can look at your album.</p>')+
+   '<div class="album" id="album">'+albumHtml()+'</div>'+
+   '<div class="reward"><p class="k">REWARD</p><h3>Collect '+esc(c.total)+' cards,<br>get <span class="shine">'+esc(c.reward||'1 month')+'</span> free.</h3>'+
+   '<div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap"><div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="'+esc(c.total)+'" aria-valuenow="'+esc(c.have)+'"><i style="width:'+pct+'%"></i></div>'+
+   '<span class="disp" style="font-weight:600;font-size:15px">'+esc(c.have)+' / '+esc(c.total)+(left?' · <span style="color:var(--gold2)">'+left+' more to go</span>':' · <span style="color:var(--gold2)">complete!</span>')+'</span></div>'+
+   claimHtml(c)+'</div>'+
+   '<div class="next02">Collection 02 is coming soon. Collect its 5 cards and get <strong>3 months free</strong>.</div></section>';
+}
+function claimHtml(c){
+  if(c.claim==='approved')return '<p style="font-size:13px;color:var(--green)">Your free month is approved. Enjoy!</p>';
+  if(c.claim==='waiting')return '<p style="font-size:13px;color:var(--ink3)">Your claim is waiting for approval. You get an email when it is done.</p>';
+  if(c.claim==='rejected')return '<p style="font-size:13px;color:var(--red)">Your claim was not approved. Contact Rasekh if this is a mistake.</p>';
+  if((S.cards?S.cards.canClaim:c.have>=c.total)&&S.data.user.pc)return '<button class="gold" style="align-self:flex-start" data-act="claim">Claim my free '+esc(c.reward||'month')+'</button>';
+  var n=c.next;return '<p style="font-size:13px;color:var(--ink3)">'+(n&&n.ready?'A new card is waiting for you above.':'A new card can show up every 2 days. Keep working and watch for it.')+'</p>';
+}
+function cardImg(k){k=String(k||'');return /^c\d\d\/\d\d$/.test(k)?'cards/'+k+'.jpg':'';}
+function cardImg(k){k=String(k||'');return /^c\d\d\/\d\d$/.test(k)?ASSET+'cards/'+k+'.jpg':'';}
+function cardOf(i){var det=S.cards&&S.cards.cards?S.cards.cards[i]:null;return det&&det.owned?det:null;}
+function cardHtml(i,c,cls,withBack){
+  var total=S.data.cards.total||5,leg=c&&c.rarity==='Legendary',img=c?cardImg(c.image):'';
+  var front='<div class="rface rfront"><div class="art">'+(img?'<img src="'+esc(img)+'" alt="'+esc(c.name||'')+'">':'')+'</div>'+(c&&c.rarity?'<span class="rar">'+esc(c.rarity)+'</span>':'')+'<div class="foot"><b>'+esc(c&&c.name||'')+'</b><span>'+(i+1)+'/'+total+'</span></div></div>';
+  var col=S.data.cards;
+  var back='<div class="rface rback"><div class="pat"></div><div class="em"><img src="../rasekh-favicon.svg" alt=""><div>COLLECTION '+esc(col.collection||'01')+'</div><small>'+esc(col.name||'')+'</small></div><div class="hint">Click to reveal</div></div>';
+  return '<div class="rcard'+(cls?' '+cls:'')+(leg?' leg':'')+'" style="--tone:'+(TONES[i%5])+'">'+(withBack?'<div class="rflip" id="rflip">'+front+back+'</div>':front)+'<div class="rfoil"></div><div class="rglare"></div></div>';
+}
+var lastNew=-1;
+function albumHtml(){
+  var c=S.data.cards,det=S.cards,out='',nextIdx=det&&det.nextId?det.nextId-1:c.have;
+  for(var i=0;i<c.total;i++){
+    var own=cardOf(i),got=det?!!own:i<c.have;
+    if(got){out+='<button class="rcard'+(i===lastNew?' new':'')+((own&&own.rarity==='Legendary')?' leg':'')+'" style="--tone:'+TONES[i%5]+'" data-act="bigCard" data-i="'+i+'" aria-label="Card '+(i+1)+(own&&own.name?': '+esc(own.name):'')+'">'+cardHtml(i,own||{name:'Card '+(i+1)}).replace(/^<div class="rcard[^>]*>/,'').replace(/<\/div>$/,'')+'</button>';}
+    else if(c.next&&c.next.ready&&S.data.user.pc&&i===nextIdx){out+='<button class="rslot next" data-act="openCard" aria-label="Open your new card"><span>?</span><small>Ready · tap to open</small></button>';}
+    else out+='<div class="rslot"><span>'+(i===c.total-1?'★':'?')+'</span><small>Locked</small></div>';
+  }
+  lastNew=-1;return out;
+}
+function loadCards(){
+  if(!S.data.cards)return;
+  api('meCards',{session:S.session}).then(function(r){if(!r.ok)return;takeAlbum(r);if(S.view==='cards'){var a=document.getElementById('album');if(a)a.innerHTML=albumHtml();}});
+}
+function takeAlbum(r){
+  S.cards=r;var c=S.data.cards||(S.data.cards={});
+  c.have=r.have;c.total=r.total;c.next=r.next;c.claim=r.claim;
+  if(r.collection){c.collection=r.collection.number||c.collection;c.name=r.collection.name||c.name;c.reward=r.collection.reward||c.reward;}
+}
+/* tilt + foil + glare, same numbers as the add-in window */
+function tilt(el){
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  el.addEventListener('mousemove',function(e){var r=el.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+    var rx=(y-r.height/2)/(r.height/2)*-8,ry=(x-r.width/2)/(r.width/2)*8;
+    el.style.transition='transform .1s ease-out';el.style.transform='perspective(1000px) rotateX('+rx+'deg) rotateY('+ry+'deg) scale3d(1.05,1.05,1.05)';
+    var px=x/r.width*100,py=y/r.height*100;el.style.setProperty('--gx',px+'%');el.style.setProperty('--gy',py+'%');el.style.setProperty('--fx',(100-px)+'%');el.style.setProperty('--fy',(100-py)+'%');});
+  el.addEventListener('mouseleave',function(){el.style.transition='transform .4s ease-in-out';el.style.transform='perspective(1000px) rotateX(0) rotateY(0) scale3d(1,1,1)';});
+}
+/* music: only inside ASD, file comes from the add-in */
+var song=null,fadeT=0,muted=load('myrasekh.mute')==='1';
+function music(){if(!WV)return null;if(!song){song=new Audio(ASSET+'cards/c01/music.mp3');song.loop=true;song.preload='auto';}return song;}
+function fade(to,ms,done){var a=music();if(!a)return;clearInterval(fadeT);var from=a.volume,st=performance.now();fadeT=setInterval(function(){var k=Math.min(1,(performance.now()-st)/ms);a.volume=Math.max(0,Math.min(1,from+(to-from)*k));if(k>=1){clearInterval(fadeT);if(done)done();}},30);}
+function startMusic(){var a=music();if(!a||muted)return;try{a.currentTime=0;a.volume=0;var p=a.play();if(p&&p.catch)p.catch(function(){});fade(.8,700);}catch(e){}}
+function stopMusic(){var a=song;if(!a||a.paused)return;fade(0,600,function(){a.pause();});}
+function sndBtn(){return WV?'<button class="rbtn" data-act="snd">'+(muted?'Sound off':'Sound on')+'</button>':'';}
+var cardsDirty=false;
+function closeStage(){stopMusic();var m=document.getElementById('rmodal');if(m){m.remove();if(cardsDirty){cardsDirty=false;render();}}}
+function stage(inner){closeStage();var m=document.createElement('div');m.id='rmodal';m.className='rmodal';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.innerHTML=inner;document.body.appendChild(m);
+  m.addEventListener('click',function(e){if(e.target===m)closeStage();});return m;}
+function openCard(){
+  var i=S.cards&&S.cards.nextId?S.cards.nextId-1:S.data.cards.have;
+  var m=stage('<div class="rstage" id="rstage"><div class="msg"><b>New card</b><div>Hover to tilt, click to reveal</div></div>'+cardHtml(i,null,'',true)+'<div class="rrow">'+sndBtn()+'<button class="rbtn" data-act="cardLater">Later</button><button class="rbtn pri" data-act="cardAdd" hidden>Add to album</button></div></div>');
+  var big=m.querySelector('.rcard'),busy=false;tilt(big);
+  big.addEventListener('click',function(){
+    var f=document.getElementById('rflip');if(busy||f.classList.contains('open'))return;busy=true;
+    m.querySelector('.msg div').textContent='Opening…';
+    api('meCardOpen',{session:S.session,id:i+1}).then(function(r){
+      busy=false;
+      if(!r.ok){m.querySelector('.msg div').textContent=r.error;return;}
+      takeAlbum(r);cardsDirty=true;var c=r.opened||cardOf(i)||{};
+      var fr=big.querySelector('.rfront');fr.outerHTML=cardHtml(i,c).match(/<div class="rface rfront">[\s\S]*?<\/div><\/div>/)[0];
+      if(c.rarity==='Legendary')big.classList.add('leg');
+      f.classList.add('open');document.getElementById('rstage').style.setProperty('--halo',TONES[i%5]);
+      m.querySelector('.msg').innerHTML='<b>'+esc(c.name||'New card')+'</b><div>'+esc(c.rarity||'')+' · card '+(i+1)+' of '+S.data.cards.total+'</div>';
+      m.querySelector('[data-act="cardAdd"]').hidden=false;startMusic();lastNew=i;
+      post({type:'badge',unread:S.data.unread||0,avatar:S.data.user.avatar||'beam',name:S.data.user.name||'',card:!!(r.next&&r.next.ready)});
+    });
+  });
+}
+function showBig(i){
+  var c=cardOf(i);if(!c)return;
+  var m=stage('<div class="rstage" style="--halo:'+TONES[i%5]+'"><div class="msg"><b>'+esc(c.name||'')+'</b><div>'+esc(c.rarity||'')+' · card '+(i+1)+' of '+S.data.cards.total+'</div></div>'+cardHtml(i,c)+'<div class="rrow">'+sndBtn()+'<button class="rbtn pri" data-act="cardLater">Close</button></div></div>');
+  tilt(m.querySelector('.rcard'));startMusic();
+}
+
+/* ---------- profile ---------- */
+function profileView(){
+  var u=S.data.user;
+  return '<section class="sec" style="gap:16px"><button class="lnk" data-act="go" data-v="home" style="align-self:flex-start">← Home</button><h2>Profile</h2>'+
+   '<div class="two"><div><small>Name</small><div class="f">'+esc(u.name)+'</div></div><div><small>Gmail</small><div class="f">'+esc(u.gmail)+'</div></div></div>'+
+   '<h3 style="margin-top:6px;font-size:16px;font-weight:600">Pick your buddy</h3>'+
+   '<div class="pgrid" role="group" aria-label="Buddies">'+Buddy.kinds.map(function(k){return '<button class="bpick" data-act="setBuddy" data-k="'+k+'" aria-pressed="'+((u.avatar||'beam')===k)+'">'+Buddy.svg(k,72)+'<span>'+Buddy.label(k)+'</span></button>';}).join('')+'</div>'+
+   '<div class="ribprev"><span>How it shows in the ASD ribbon:</span><span class="ribpill">'+Buddy.svg(u.avatar||'beam',26,true)+esc(u.name)+(S.data.unread>0?'<em>'+S.data.unread+'</em>':'')+'</span></div>'+
+   '<p style="font-size:13px;color:var(--ink3)">Name or Gmail wrong? Message Rasekh and we fix it for you.</p>'+
+   '<button class="outline" style="align-self:flex-start" data-act="signOut">Sign out</button></section>';
+}
+function setBuddy(k){
+  var prev=S.data.user.avatar;S.data.user.avatar=k;render();badge();
+  api('meAvatar',{session:S.session,kind:k}).then(function(r){if(!r.ok){S.data.user.avatar=prev;render();badge();toast(r.error,true);}else toast('Buddy saved. It shows in the ribbon too.');});
+}
+
+/* ---------- events ---------- */
+document.addEventListener('click',function(e){
+  var t=e.target.closest('[data-act]');if(!t)return;
+  var a=t.getAttribute('data-act');
+  switch(a){
+    case 'go':go(t.getAttribute('data-v'));break;
+    case 'retry':boot();break;
+    case 'close':post({type:'close'});break;
+    case 'siBack':clearInterval(SI.timer);SI.step='email';siRender();break;
+    case 'resend':if(SI.left===0){api('meStart',{gmail:SI.email,pc:PC||undefined}).then(function(r){var m=document.getElementById('cerr');if(!r.ok){m.style.color='var(--red)';m.textContent=r.error;return;}m.style.color='var(--mute)';m.textContent='New code sent. Check Spam too.';startResend();resendTick();});}break;
+    case 'siNext':if(S.data&&S.data.user.avatar){render();}else{SI.step='pick';SI.buddy=null;siRender();}break;
+    case 'siBuddy':SI.buddy=t.getAttribute('data-k');[].forEach.call(document.querySelectorAll('.bgrid .bpick'),function(x){x.setAttribute('aria-pressed',x===t);});document.querySelector('[data-act="siDone"]').disabled=false;break;
+    case 'siDone':
+      t.disabled=true;
+      api('meAvatar',{session:S.session,kind:SI.buddy}).then(function(r){if(!S.data)return refresh(false);S.data.user.avatar=SI.buddy;badge();S.view='home';render();if(!r.ok)toast(r.error,true);});break;
+    case 'openNote':markRead([t.getAttribute('data-id')]);S.view='notifications';history.replaceState(null,'','#notifications');render();var el=document.getElementById('n-'+t.getAttribute('data-id'));if(el)el.scrollIntoView({block:'center'});break;
+    case 'readOne':if(e.target.closest('a'))markRead([t.getAttribute('data-id')]);else{markRead([t.getAttribute('data-id')]);t.classList.remove('unread');var dot=t.querySelector('.udot');if(dot)dot.remove();var bd=document.querySelector('.dk .badge');if(bd){if(S.data.unread>0)bd.textContent=S.data.unread;else bd.remove();}}break;
+    case 'readAll':markRead(true);render();break;
+    case 'fbPick':FB.i=+t.getAttribute('data-i');FB.sent=false;mountFeedback();break;
+    case 'fbSend':fbSend(t);break;
+    case 'reprint':startPrint();break;
+    case 'pickPlan':pick=t.getAttribute('data-plan');[].forEach.call(document.querySelectorAll('.plan'),function(x){x.setAttribute('aria-pressed',x===t);});break;
+    case 'order':orderOpen(t.getAttribute('data-plan')||pick);break;
+    case 'orderMake':orderMake(t);break;
+    case 'orderPaid':orderPaid(t);break;
+    case 'orderClose':orderClose();break;
+    case 'payLink':window.open(safeUrl(ORD&&ORD.r&&ORD.r.payLink)||'https://ipn.eg/S/albaraamohummed/instapay/9yHc5U','_blank','noopener');break;
+    case 'copy':(navigator.clipboard?navigator.clipboard.writeText(t.getAttribute('data-t')):Promise.reject()).then(function(){t.textContent='Copied';},function(){t.textContent='Select it';});break;
+    case 'claim':t.disabled=true;api('meCardClaim',{session:S.session}).then(function(r){if(!r.ok){t.disabled=false;toast(r.error,true);return;}takeAlbum(r);render();toast('Claim sent. You get an email when it is approved.');});break;
+    case 'openCard':openCard();break;
+    case 'bigCard':showBig(+t.getAttribute('data-i'));break;
+    case 'cardLater':closeStage();break;
+    case 'cardAdd':closeStage();break;
+    case 'snd':muted=!muted;store('myrasekh.mute',muted?'1':'0');t.textContent=muted?'Sound off':'Sound on';if(muted)stopMusic();else{var fl=document.getElementById('rflip');if(!fl||fl.classList.contains('open'))startMusic();}break;
+    case 'allVersions':S.allVersions=true;loadVersions();break;
+    case 'updCheck':S.upd=Object.assign({},S.upd||{},{state:'checking'});updShow();updAsk('check');break;
+    case 'updDownload':S.upd=Object.assign({},S.upd||{},{state:'downloading',progress:-1});updShow();updAsk('download');break;
+    case 'setBuddy':setBuddy(t.getAttribute('data-k'));break;
+    case 'signOut':api('meLogout',{session:S.session});store(KEY,null);S.session=null;S.data=null;signIn();break;
+  }
+});
+document.addEventListener('error',function(e){var t=e.target;if(t&&t.tagName==='IMG'&&!t.closest('.rback'))t.remove();},true);
+if(WV)WV.addEventListener('message',function(e){var m=e.data;if(typeof m==='string'){try{m=JSON.parse(m);}catch(x){return;}}if(!m)return;
+  if(m.type==='go'){var sec=m.section==='updates'?'whatsnew':m.section;if(S.data)go(sec);else if(VIEWS.indexOf(sec)>=0)S.view=sec;}
+  else if(m.type==='update'){S.upd=m;if(m.installed&&!INSTALLED)INSTALLED=String(m.installed).replace(/[^0-9.]/g,'');updShow();}});
+if(WV)updAsk('get');
+document.addEventListener('keydown',function(e){if(e.key==='Escape'){if(document.getElementById('rmodal'))closeStage();else if(document.getElementById('modal'))orderClose();else if(WV)post({type:'close'});}});
+
+/* ---------- demo data (?demo=1) ---------- */
+var Demo={
+  st:{session:null,avatar:null,read:{},cards:3,claim:'none'},
+  call:function(a,b){
+    var st=this.st,self=this;
+    return new Promise(function(res){setTimeout(function(){res(self.reply(a,b,st));},350);});
+  },
+  reply:function(a,b,st){
+    var now=Date.now(),iso=function(ms){return new Date(now-ms).toISOString();};
+    switch(a){
+      case 'meStart':return {ok:true,sent:true,masked:b.gmail.replace(/^(.{2}).*(@.*)$/,'$1•••$2')};
+      case 'meVerify':return b.code==='STR-0000-0000'?{ok:false,error:"That code didn't work. Check it and try again."}:{ok:true,session:'demo'};
+      case 'meAttach':case 'meRead':case 'meLogout':case 'meFeedback':case 'meCardClaim':return {ok:true};
+      case 'meAvatar':st.avatar=b.kind;return {ok:true};
+      case 'rate':return {ok:true,prices:{pro1m:280,pro3m:550,pro1y:2640},payLink:'https://ipn.eg/S/albaraamohummed/instapay/9yHc5U'};
+      case 'order':return {ok:true,order:'ORD-0042',amountEgp:{pro1m:280,pro3m:550,pro1y:2640}[b.plan],payLink:'https://ipn.eg/S/albaraamohummed/instapay/9yHc5U'};
+      case 'orderPaid':return {ok:true,status:'says_paid'};
+      case 'meCards':case 'meCardOpen':case 'meCardClaim':
+        if(a==='meCardOpen')st.cards++;if(a==='meCardClaim')st.claim='waiting';
+        var names=['Palestine Lives','Olive Tree','Key of Return','Watermelon','Freedom'],al=[];
+        for(var i=1;i<=5;i++)al.push(i<=st.cards?{id:i,owned:true,name:names[i-1],rarity:i<4?'Common':(i<5?'Rare':'Legendary'),image:'c01/0'+i}:{id:i,owned:false,name:null,rarity:null,image:null});
+        var rr={ok:true,collection:{id:'c01',number:'01',name:'Palestine',total:5,reward:'1 month'},cards:al,have:st.cards,total:5,active:true,next:{ready:st.cards<4,inHours:st.cards<4?null:31},nextId:st.cards<5?st.cards+1:null,claim:st.claim,canClaim:st.cards>=5&&st.claim==='none'};
+        if(a==='meCardOpen')rr.opened=al[st.cards-1];return rr;
+      case 'meData':
+        var exp=new Date(now+47*864e5).toISOString().slice(0,10),start=new Date(now-43*864e5).toISOString().slice(0,10);
+        var notes=[
+          {id:'N4',date:iso(2*36e5),title:'Rasekh 1.9.83 is out',text:'Bar Source: click distribution points to find and reassign their source bar.',link:'https://rasekh-asd.rasekh-tools.workers.dev/#versions',image:''},
+          {id:'N3',date:iso(26*36e5),title:'Collection 02 cards are coming',text:'Five new cards are on the way. Collect all 5 and get 3 months of Pro free.',link:'',image:''},
+          {id:'N2',date:iso(3*864e5),title:'A message from Rasekh',text:'Anything the owner writes in the console shows here, for everyone or for one person.',link:'',image:''},
+          {id:'N1',date:iso(8*864e5),title:'1 year of Pro for $48',text:'Save 20% compared to paying monthly. The offer is in My plan.',link:'',image:''}
+        ].map(function(n,i){n.read=!!st.read[n.id]||i>1;return n;});
+        return {ok:true,user:{name:'Ahmed Hassan',gmail:'ahmed.hassan@gmail.com',avatar:st.avatar||'',pc:true},
+          plan:{id:'pro3m',name:'Pro · 3 months',start:start,expiry:exp,daysLeft:47,totalDays:90,status:'active',forever:false,
+            tools:['Shortcuts','Batch PDF','Layouts to DWG','Layout Manager','Backup Save','Element Manager','Distribution Dots','Viewport','Bar Editor','Description Style','Splice Maker','Beam Section','Column Section','Purge Block','Annotation','Arc Distribution','Bar Source'],
+            receiptNo:'STR-2026-00043',barcode:'AHMED HASSAN PRO3M '+exp.slice(8,10)+'.'+exp.slice(5,7)+'.'+exp.slice(2,4)},
+          history:[{name:'Pro · 3 months',start:start,end:exp,status:'active'},{name:'Pro · 1 month',start:new Date(now-74*864e5).toISOString().slice(0,10),end:start,status:'ended'}],
+          notifications:notes,unread:notes.filter(function(n){return !n.read;}).length,
+          offer:{title:'1 year of Pro for $48',text:'Save 20% compared to paying monthly.',endsAt:new Date(now+2*864e5+14*36e5+22*6e4).toISOString(),plan:'pro1y'},
+          comingSoon:[{title:'Collection 02 reward cards',text:'5 new cards, collect all for 3 months free'},{title:'Free trial month',text:'Try every Pro tool free for a month.'}],
+          cards:{collection:'01',name:'Palestine',have:st.cards,total:5,reward:'1 month',next:{ready:st.cards<4,inHours:0},claim:st.claim}};
+    }
+    return {ok:false,error:'Unknown action'};
+  }
+};
+if(DEMO){var _r=Demo.reply;Demo.reply=function(a,b,st){if(a==='meRead'){if(b.all)['N1','N2','N3','N4'].forEach(function(i){st.read[i]=1;});else (b.ids||[]).forEach(function(i){st.read[i]=1;});}return _r.call(Demo,a,b,st);};}
+
+boot();
+})();
