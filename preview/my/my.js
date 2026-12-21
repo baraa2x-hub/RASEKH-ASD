@@ -326,22 +326,28 @@ function newView(){return '<section class="sec"><button class="lnk" data-act="go
 function updHas(){var u=S.upd;return !!(u&&(u.state==='available'||u.state==='downloading'||u.state==='ready'));}
 function updAsk(cmd){post({type:'update',cmd:cmd,do:cmd});}
 function pct(p){if(p==null||p<0)return -1;return p<=1?Math.round(p*100):Math.round(p);}
+var DLI='M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4';
+function mb(n){return (n/1048576).toFixed(1);}
+function dlMeta(u){var p=pct(u.progress),v='v'+esc(u.latest||'');
+  if(u.bytes>0&&p>0)return v+' · '+p+'% · '+mb(u.bytes)+' of '+mb(u.bytes/(p/100))+' MB';
+  if(u.bytes>0)return v+' · '+mb(u.bytes)+' MB';
+  return v+(p>=0?' · '+p+'%':'');}
 function updHtml(){
-  if(!WV) return '<div class="upd quiet"><div class="t"><h3>Updates</h3><p>Rasekh Pro updates itself inside ASD. Open My Rasekh from your name in the ASD ribbon to check for updates.</p></div></div>';
-  var u=S.upd;
-  if(!u) return '<div class="upd quiet"><div class="t"><h3>Updates</h3><p>Checking your version…</p></div></div>';
+  if(!WV) return '<div class="ubox"><h3>Updates</h3><p>Rasekh Pro updates itself inside ASD. Open My Rasekh from your name in the ASD ribbon to check for updates.</p></div>';
+  var u=S.upd||{state:'idle'};
   var notes=(u.notes||[]).slice(0,4).map(function(n){return '<li>'+esc(n)+'</li>';}).join('');
-  var inst=u.installed?'You have '+esc(u.installed)+'.':'';
   switch(u.state){
-    case 'checking': return '<div class="upd quiet"><div class="t"><h3>Checking for updates…</h3><p>'+inst+'</p></div><div class="spin" role="status" aria-label="Checking"></div></div>';
-    case 'available': return '<div class="upd"><div class="t"><h3>Rasekh '+esc(u.latest)+' is ready to download</h3><p>'+inst+'</p>'+(notes?'<ul>'+notes+'</ul>':'')+'</div><button class="greenbtn" data-act="updDownload">Download update</button></div>';
-    case 'downloading': var p=pct(u.progress);return '<div class="upd"><div class="t"><h3>Downloading Rasekh '+esc(u.latest)+'…</h3><p>'+(p>=0?p+'%':'Please wait')+'. You can keep working.</p></div><div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"'+(p>=0?' aria-valuenow="'+p+'"':'')+'><i style="width:'+(p>=0?p:35)+'%"></i></div></div>';
-    case 'ready': return '<div class="upd"><div class="t"><h3>Rasekh '+esc(u.latest)+' is downloaded</h3><p>It installs by itself when you close ASD. Your work and settings stay as they are.</p></div></div>';
-    case 'error': return '<div class="upd quiet"><div class="t"><h3>The update did not work</h3><p>'+esc(u.error||u.message||'Please try again in a minute.')+'</p></div><button class="outline" data-act="updCheck">Try again</button></div>';
-    default: return '<div class="upd quiet"><div class="t"><h3>You have the latest version</h3><p>'+(u.installed?'Rasekh '+esc(u.installed)+'.':'')+'</p></div><button class="outline" data-act="updCheck">Check for updates</button></div>';
+    case 'checking': return '<div class="ubox"><div class="uring" role="status" aria-label="Checking"></div><h3>Checking for updates…</h3></div>';
+    case 'available': return '<div class="ubox"><h3>New update · v'+esc(u.latest)+'</h3>'+(notes?'<ul>'+notes+'</ul>':'')+
+      '<!-- uiverse.io: themrsami/horrible-fish-20 --><button class="ec" data-act="updDownload"><span class="ec-in"><span class="ec-tile"><i class="glow"></i><i class="face"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+DLI+'"/></svg></i></span><span class="ec-t"><b>Update now</b><small>v'+esc(u.latest)+' · installs when you close ASD</small></span><span class="ec-d"><i></i><i></i><i></i></span></span></button></div>';
+    case 'downloading': return '<div class="ubox" id="udl"><!-- uiverse.io: alexruix/big-octopus-60 --><div class="dl" role="status" aria-label="Downloading"><span class="dl-t">Downloading</span><span class="dl-l"></span></div><p class="meta" id="udlmeta">'+dlMeta(u)+'</p><p>Keep working. The file is checked before it\'s used.</p></div>';
+    case 'ready': return '<div class="ubox"><div class="ucheck" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><h3>Ready to install</h3><p>v'+esc(u.latest)+' installs by itself when you close ASD. Your shortcuts, views and license stay.</p></div>';
+    case 'error': return '<div class="ubox"><div class="ucheck err" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 7v6M12 17h.01"/></svg></div><h3>Something went wrong</h3><p>'+esc(u.error||u.message||'Please try again in a minute.')+'</p><button class="uagain" data-act="updCheck">Check again</button></div>';
+    case 'uptodate': return '<div class="ubox"><div class="ucheck" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><h3>You\'re up to date</h3><p>'+(u.installed?'Rasekh '+esc(u.installed)+'.':'')+'</p><button class="uagain" data-act="updCheck">Check again</button></div>';
+    default: return '<div class="ubox"><h3>Updates</h3><p>'+(u.installed?'You have Rasekh '+esc(u.installed)+'.':'')+'</p><button class="uagain" data-act="updCheck">Check for updates</button></div>';
   }
 }
-function updShow(){var b=document.getElementById('updbox');if(b)b.innerHTML=updHtml();var w=document.querySelector('.dk[data-id="whatsnew"] button');if(w){var g=w.querySelector('.gdot');if(updHas()&&!g){w.insertAdjacentHTML('beforeend','<span class="gdot" aria-label="Update ready"></span>');}else if(!updHas()&&g)g.remove();}
+function updShow(){var b=document.getElementById('updbox'),m=document.getElementById('udlmeta');if(m&&S.upd&&S.upd.state==='downloading')m.innerHTML=dlMeta(S.upd);else if(b)b.innerHTML=updHtml();var w=document.querySelector('.dk[data-id="whatsnew"] button');if(w){var g=w.querySelector('.gdot');if(updHas()&&!g){w.insertAdjacentHTML('beforeend','<span class="gdot" aria-label="Update ready"></span>');}else if(!updHas()&&g)g.remove();}
   var vs=document.getElementById('verstat');if(vs&&S.upd&&S.upd.installed){vs.textContent=S.upd.installed;var l=vs.nextElementSibling;if(l)l.textContent=updHas()?'update ready':'installed';}}
 
 /* ---------- plan ---------- */

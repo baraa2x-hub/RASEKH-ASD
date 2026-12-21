@@ -371,3 +371,40 @@ h1,h2,h3,p{margin:0}
 .greenbtn:hover{filter:brightness(1.08)}
 .dk .gdot{position:absolute;top:-3px;right:-3px;width:10px;height:10px;border-radius:5px;background:#34D399;box-shadow:0 0 0 2px rgba(22,18,34,.96)}
 .plug{width:min(320px,80vw);margin-bottom:-40px;--hairline-plate:#0B0A10;--hairline-hi:#EDEBFA;--hairline-edge:#C4B5FD;--hairline-mid:#6D5BA8;--hairline-lo:#2A2340;--hairline-stroke:1}
+
+/* ---------- update UI, same as the add-in ---------- */
+/* Emerald card: uiverse.io themrsami/horrible-fish-20 (as ported in the Rasekh add-in) */
+.ec{position:relative;border:1px solid rgba(16,185,129,.28);border-radius:12px;padding:0;background:linear-gradient(to bottom left,#111827,#030712 50%,#000);box-shadow:0 14px 46px rgba(16,185,129,.32);cursor:pointer;transition:transform .1s;text-align:left;color:#fff;font:inherit;min-width:300px}
+.ec:active{transform:scale(.98)}
+.ec::after{content:"";position:absolute;inset:-1px;border-radius:12px;background:linear-gradient(to bottom right,#34D399,#10B981,#059669);opacity:.2;transition:opacity .3s;pointer-events:none}
+.ec:hover::after{opacity:.4}
+.ec-in{display:flex;align-items:center;gap:16px;padding:12px 24px;border-radius:11px;background:rgba(3,7,18,1);transition:background .3s}
+.ec:hover .ec-in{background:rgba(3,7,18,.5)}
+.ec-tile{position:relative;width:40px;height:40px;flex:none;transition:transform .3s}
+.ec:hover .ec-tile{transform:scale(1.1)}
+.ec-tile i{position:absolute;inset:0;border-radius:8px}
+.ec-tile .glow{background:rgba(16,185,129,.5);filter:blur(4px);transition:filter .3s}
+.ec:hover .glow{filter:blur(12px)}
+.ec-tile .face{display:grid;place-items:center;background:linear-gradient(to bottom right,#34D399,#059669)}
+.ec-t{flex:1}.ec-t b{display:block;color:#fff;font-weight:600;font-size:14px}.ec-t small{display:block;margin-top:1px;color:rgba(52,211,153,.8);font-weight:500;font-size:10.5px}
+.ec-d{display:flex;gap:4px}.ec-d i{width:6px;height:6px;border-radius:50%;background:#10B981;transition:transform .3s}
+.ec-d i:nth-child(2){opacity:.5}.ec-d i:nth-child(3){opacity:.3}
+.ec:hover .ec-d i{transform:scale(1.5)}.ec:hover .ec-d i:nth-child(2){transition-delay:.1s}.ec:hover .ec-d i:nth-child(3){transition-delay:.2s}
+/* Downloading loader: uiverse.io alexruix/big-octopus-60, shown at 2x */
+.dl{width:160px;height:76px;position:relative;margin:0 auto}
+.dl-t{position:absolute;top:0;left:0;color:#C8B6FF;font-weight:600;font-size:13px;letter-spacing:1px;animation:dlt 3.5s ease infinite}
+.dl-l{position:absolute;bottom:0;left:0;display:block;width:32px;height:32px;border-radius:50px;background:#9A79FF;overflow:hidden;animation:dll 3.5s ease infinite}
+.dl-l::before{content:"";position:absolute;left:0;width:32px;height:100%;border-radius:inherit;background:#D1C2FF;animation:dlb 3.5s ease infinite}
+@keyframes dlt{0%{letter-spacing:1px;transform:translateX(0)}40%{letter-spacing:2px;transform:translateX(52px)}80%{letter-spacing:1px;transform:translateX(64px)}90%{letter-spacing:2px;transform:translateX(0)}100%{letter-spacing:1px;transform:translateX(0)}}
+@keyframes dll{0%{width:32px;transform:translateX(0)}40%{width:160px;transform:translateX(0)}80%{width:32px;transform:translateX(128px)}90%{width:160px;transform:translateX(0)}100%{width:32px;transform:translateX(0)}}
+@keyframes dlb{0%{width:32px;transform:translateX(0)}40%{width:128px;transform:translateX(0)}80%{width:32px;transform:translateX(0)}90%{width:128px;transform:translateX(30px)}100%{width:32px;transform:translateX(0)}}
+.ubox{padding:22px;border-radius:18px;background:var(--card);border:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
+.ubox h3{font:600 18px var(--disp)}
+.ubox p{font-size:13px;color:var(--ink3);max-width:46ch}
+.ubox .meta{font-size:12.5px;color:var(--mute)}
+.ubox ul{margin:0;padding-left:18px;text-align:left;font-size:13px;color:var(--ink3)}
+.uring{width:26px;height:26px;border-radius:50%;border:3px solid rgba(255,255,255,.1);border-top-color:#A78BFA;animation:spin .8s linear infinite}
+.ucheck{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:#34D399;color:#04130C}
+.ucheck.err{background:#F4526B;color:#fff}
+.uagain{height:40px;padding:0 18px;border-radius:12px;border:1px solid rgba(255,255,255,.13);background:transparent;color:#C9CCD3;font-weight:600;font-size:14px;cursor:pointer}
+.uagain:hover{border-color:rgba(255,255,255,.33)}
