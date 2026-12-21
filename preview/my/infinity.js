@@ -10,7 +10,7 @@
   '@keyframes ncs{0%{transform:rotate(0);animation-timing-function:ease-out}25%{transform:rotate(70deg);animation-timing-function:ease-in}50%{transform:rotate(0);animation-timing-function:linear}}'+
   '@keyframes ncs2{0%{transform:rotate(0);animation-timing-function:linear}50%{transform:rotate(0);animation-timing-function:ease-out}75%{transform:rotate(-70deg);animation-timing-function:ease-in}}';
   var s=document.createElement('style');s.textContent=css;(document.head||document.documentElement).appendChild(s);
-  function html(size,label){size=size||280;
-    return '<div class="inf" role="status" aria-label="'+(label||'Loading')+'"><div class="nc" style="--uib-size:'+size+'px"><i></i><i></i><i></i><i></i></div></div>';}
+  function html(size,label){size=size||280;var d=-(Date.now()%1400);/* in step with the add-in's loader */
+    return '<div class="inf" role="status" aria-label="'+(label||'Loading')+'"><div class="nc" style="--uib-size:'+size+'px">'+[0,0,0,0].map(function(){return '<i style="animation-delay:'+d+'ms"></i>';}).join('')+'</div></div>';}
   window.Inf={html:html};
 })();
