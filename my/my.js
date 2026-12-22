@@ -207,7 +207,7 @@ function render(){
     VIEWS.map(function(id){return '<div class="dk'+(id===v?' on':'')+'" data-id="'+id+'"><button data-act="go" data-v="'+id+'" aria-label="'+LABEL[id]+'"'+(id===v?' aria-current="page"':'')+'>'+ico(ICON[id])+
       (id==='notifications'&&d.unread>0?'<span class="badge" aria-label="'+d.unread+' unread">'+d.unread+'</span>':'')+(id==='whatsnew'&&updHas()?'<span class="gdot" aria-label="Update ready"></span>':'')+'</button><span class="tip" role="tooltip">'+LABEL[id]+'</span><span class="dot"></span></div>';}).join('')+
     '</nav><button class="dockx" data-act="close" aria-label="Close My Rasekh">'+ico(ICON.x,2)+'</button></div><div class="dockpad"></div><div class="wrap">';
-  html+=(v==='home'?homeView():'<div class="narrow view">'+(v==='notifications'?notifView():v==='whatsnew'?newView():v==='plan'?planView():v==='cards'?cardsView():profileView())+'</div>');
+  html+=(v==='home'?homeView():'<div class="narrow view'+(v==='whatsnew'?' wide':'')+'">'+(v==='notifications'?notifView():v==='whatsnew'?newView():v==='plan'?planView():v==='cards'?cardsView():profileView())+'</div>');
   html+='</div></div>';
   app.innerHTML=html;
   dockMagnify();
@@ -218,7 +218,7 @@ function render(){
   startCountdown();
   Buddy.refresh();
 }
-function go(v){if(VIEWS.indexOf(v)<0)v='home';S.view=v;history.replaceState(null,'','#'+v);render();window.scrollTo(0,0);}
+function go(v){wnClose();if(VIEWS.indexOf(v)<0)v='home';S.view=v;history.replaceState(null,'','#'+v);render();window.scrollTo(0,0);}
 window.addEventListener('hashchange',function(){var h=location.hash.replace('#','');if(S.data&&VIEWS.indexOf(h)>=0&&h!==S.view){S.view=h;render();}});
 
 /* magnifying dock (mouse x -> size), labels on the nearest item */
@@ -310,18 +310,53 @@ function markRead(ids){
 }
 
 /* ---------- what's new ---------- */
-function loadVersions(){
-  var done=function(){var v=S.versions||[];
-    var vs=document.getElementById('verstat');if(vs&&!INSTALLED&&v[0])vs.textContent=v[0].ver;
-    var w=document.getElementById('wncard');
-    if(w&&v[0])w.innerHTML='<p class="k">What\'s New</p><h3>v'+esc(v[0].ver)+' · '+esc(v[0].title)+'</h3><ul>'+v[0].items.slice(0,3).map(function(t){return '<li>'+esc(t)+'</li>';}).join('')+'</ul><button class="btn" style="align-self:flex-start;margin-top:8px;height:40px;font-size:13px" data-act="go" data-v="whatsnew">All versions <span class="arr" aria-hidden="true">→</span></button>';
-    var t=document.getElementById('tl'),ab=document.getElementById('allv');if(ab)ab.hidden=S.allVersions||v.length<=4;
-    if(t)t.innerHTML=(S.allVersions?v:v.slice(0,4)).map(function(x){return '<div class="tl"><div class="rail"><b></b><i></i></div><div class="body"><div><span class="ver">v'+esc(x.ver)+'</span><span class="date">'+esc(fdate(x.date))+'</span>'+(INSTALLED&&x.ver===INSTALLED?'<span class="tag inst">Installed</span>':'')+'</div><h3>'+esc(x.title)+'</h3><ul>'+x.items.map(function(i){return '<li>'+esc(i)+'</li>';}).join('')+'</ul></div></div>';}).join('');
-  };
-  if(S.versions){done();return;}
-  fetch('whatsnew.json',{cache:'no-cache'}).then(function(r){return r.json();}).then(function(j){S.versions=j.versions||[];done();}).catch(function(){S.versions=[];});
+/* One list for the add-in's own window and this page: changelog.json (tools + versions) and one SVG per version.
+   Inside ASD the add-in sends its own list, so a build that isn't on the site yet still shows. */
+var TAG={new:'NEW',imp:'IMPROVED',fix:'FIXED'};
+function wnSet(j){if(!j||!j.versions||!j.versions.length)return;S.wn=j;S.versions=j.versions.map(function(v){return {ver:v.version,title:v.title,items:v.items.map(function(i){return i.text;})};});}
+function wnTool(k){return (S.wn.tools||{})[k]||{name:'Rasekh',color:'#A7A3BD'};}
+function wnArt(v){
+  var a=v.hero.art;
+  if(a&&(!S.wnArts||S.wnArts.indexOf(a)>=0))return '<img src="'+(S.wnArts?ASSET+'whatsnew/art/':'art/')+encodeURIComponent(a)+'.svg" alt="">';
+  /* no drawing: the tool's ribbon icon, like the add-in's window */
+  var d=(S.wnIcons||{})[wnTool(v.hero.tool).icon];if(!d)return '';
+  var id='wt'+v.version.replace(/\./g,'_');
+  return '<svg viewBox="0 0 150 110" aria-hidden="true"><defs><linearGradient id="'+id+'" x1="0" y1="0" x2="1" y2="1"><stop stop-color="'+esc(d.tile)+'"/><stop offset="1" stop-color="'+esc(d.tile2||d.tile)+'"/></linearGradient></defs><rect x="33" y="13" width="84" height="84" rx="15" fill="url(#'+id+')"/><g transform="translate(49 29) scale(2.17)" fill="none" stroke="'+esc(d.ink)+'" stroke-width="'+esc(d.stroke)+'"'+(d.round?' stroke-linecap="round" stroke-linejoin="round"':'')+'><path d="'+esc(d.path)+'"/>'+(d.fill?'<path d="'+esc(d.fill)+'" fill="'+esc(d.ink)+'" stroke="none"/>':'')+'</g></svg>';
 }
-function newView(){return '<section class="sec"><button class="lnk" data-act="go" data-v="home" style="align-self:flex-start">← Home</button><h2>What\'s New</h2><div id="updbox">'+updHtml()+'</div><div id="tl" style="margin-top:8px">'+(window.Inf?Inf.html(90):'<div class="spin" role="status" aria-label="Loading"></div>')+'</div><button class="outline" id="allv" data-act="allVersions" style="align-self:flex-start" hidden>See all versions</button></section>';}
+function wnCount(v){var n={new:0,imp:0,fix:0};v.items.forEach(function(i){n[i.type]++;});return ['new','imp','fix'].filter(function(k){return n[k];}).map(function(k){return '<span class="wt t-'+k+'">'+n[k]+' '+TAG[k]+'</span>';}).join('');}
+function wnVer(v){return '<span class="wv">Version '+esc(v.version)+' · '+esc(v.date)+'</span>'+(INSTALLED&&v.version===INSTALLED?'<span class="tag inst">Installed</span>':'');}
+function wnBanner(v,i){return '<button class="wb'+(i?'':' wtop')+'" data-act="wnOpen" data-i="'+i+'" aria-haspopup="dialog"><span class="wx"><span class="wl">'+wnVer(v)+'</span><b>'+esc(v.hero.title)+'</b><span class="wd">'+esc(v.hero.text)+'</span><span class="wc">'+wnCount(v)+'</span></span><span class="wa">'+wnArt(v)+'</span></button>';}
+function wnCard(i){
+  var v=S.wn.versions[i],n=S.wn.versions.length;
+  return '<div class="wm" role="dialog" aria-modal="true" aria-labelledby="wmt"><div class="wh"><div><div class="wl">'+wnVer(v)+'</div><h2 id="wmt">'+esc(v.hero.title)+'</h2><p>'+esc(v.hero.text)+'</p></div><span class="wa">'+wnArt(v)+'</span></div>'+
+   '<button class="wclose" data-act="wnClose" aria-label="Close">'+ico(ICON.x,2)+'</button>'+
+   '<div class="wi" tabindex="0" aria-label="Changes in this version">'+v.items.map(function(it){var t=wnTool(it.tool);return '<div class="wr"><span class="wt t-'+it.type+'">'+TAG[it.type]+'</span><div><div class="wo"><i style="background:'+esc(t.color)+'"></i>'+esc(t.name)+'</div><p>'+esc(it.text)+'</p></div></div>';}).join('')+'</div>'+
+   '<div class="wf"><button class="outline" data-act="wnOpen" data-i="'+(i-1)+'"'+(i?'':' disabled')+'>'+(i?'Newer · '+esc(S.wn.versions[i-1].version):'Newest version')+'</button><button class="outline" data-act="wnOpen" data-i="'+(i+1)+'"'+(i<n-1?'':' disabled')+'>'+(i<n-1?'Older · '+esc(S.wn.versions[i+1].version):'First version')+'</button></div></div>';
+}
+function wnOpen(i){
+  if(!S.wn||!S.wn.versions[i])return;
+  var m=document.getElementById('wnm');
+  if(!m){S.wnFrom=i;m=document.createElement('div');m.id='wnm';m.className='wnm';m.addEventListener('mousedown',function(e){if(e.target===m)wnClose();});document.body.appendChild(m);document.documentElement.style.overflow='hidden';}
+  S.wnAt=i;m.innerHTML=wnCard(i);m.querySelector('.wclose').focus({preventScroll:true});
+}
+function wnClose(){var m=document.getElementById('wnm');if(!m)return;m.remove();document.documentElement.style.overflow='';var b=document.querySelector('.wb[data-i="'+S.wnAt+'"]')||document.querySelector('.wb[data-i="'+S.wnFrom+'"]');if(b)b.focus();}
+function wnShow(){
+  if(!S.wn)return;var v=S.wn.versions;
+  var vs=document.getElementById('verstat');if(vs&&!INSTALLED)vs.textContent=v[0].version;
+  var w=document.getElementById('wncard');
+  if(w)w.innerHTML='<p class="k">What\'s New</p><div class="wmini">'+wnArt(v[0])+'</div><h3>'+esc(v[0].version)+' · '+esc(v[0].hero.title)+'</h3><button class="btn" style="align-self:flex-start;margin-top:8px;height:40px;font-size:13px" data-act="go" data-v="whatsnew">All versions <span class="arr" aria-hidden="true">→</span></button>';
+  var t=document.getElementById('tl'),ab=document.getElementById('allv');
+  if(ab){ab.hidden=S.allVersions||v.length<=9;ab.textContent='See all '+v.length+' versions';}
+  if(t)t.innerHTML=(S.allVersions?v:v.slice(0,9)).map(wnBanner).join('');
+}
+function loadVersions(){
+  if(S.wn){wnShow();return;}
+  var site=function(){if(!S.wn)fetch('changelog.json',{cache:'no-cache'}).then(function(r){return r.json();}).then(function(j){if(!S.wn){wnSet(j);wnShow();}}).catch(function(){var t=document.getElementById('tl');if(t)t.innerHTML='<p class="empty">The list could not load. Check your internet and open What\'s New again.</p>';});};
+  if(WV){post({type:'whatsnew',do:'get'});setTimeout(site,1500);}else site();
+}
+function newView(){return '<section class="sec"><button class="lnk" data-act="go" data-v="home" style="align-self:flex-start">← Home</button><h2>What\'s New</h2><div id="updbox">'+updHtml()+'</div><div id="tl" class="wg">'+(window.Inf?Inf.html(90):'<div class="spin" role="status" aria-label="Loading"></div>')+'</div><button class="outline" id="allv" data-act="allVersions" style="align-self:center;height:42px;padding:0 20px" hidden>See all versions</button></section>';}
+var OKI='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+function updRow(ic,title,sub,btn){return '<div class="urow">'+ic+'<div><b>'+title+'</b>'+(sub?'<span>'+sub+'</span>':'')+'</div>'+(btn?'<button class="uagain" data-act="updCheck">'+btn+'</button>':'')+'</div>';}
 /* ---------- updates (the add-in does the work, the page shows it) ---------- */
 function updHas(){var u=S.upd;return !!(u&&(u.state==='available'||u.state==='downloading'||u.state==='ready'));}
 function updAsk(cmd){post({type:'update',cmd:cmd,do:cmd});}
@@ -333,18 +368,18 @@ function dlMeta(u){var p=pct(u.progress),v='v'+esc(u.latest||'');
   if(u.bytes>0)return v+' · '+mb(u.bytes)+' MB';
   return v+(p>=0?' · '+p+'%':'');}
 function updHtml(){
-  if(!WV) return '<div class="ubox"><h3>Updates</h3><p>Rasekh Pro updates itself inside ASD. Open My Rasekh from your name in the ASD ribbon to check for updates.</p></div>';
+  if(!WV) return updRow('','Updates','Rasekh Pro updates inside ASD. Click your name in the ribbon to check.','');
   var u=S.upd||{state:'idle'};
   var notes=(u.notes||[]).slice(0,4).map(function(n){return '<li>'+esc(n)+'</li>';}).join('');
   switch(u.state){
-    case 'checking': return '<div class="ubox"><div class="uring" role="status" aria-label="Checking"></div><h3>Checking for updates…</h3></div>';
+    case 'checking': return updRow('<div class="uring" role="status" aria-label="Checking"></div>','Checking for updates…','','');
     case 'available': return '<div class="ubox"><h3>New update · v'+esc(u.latest)+'</h3>'+(notes?'<ul>'+notes+'</ul>':'')+
       '<!-- uiverse.io: themrsami/horrible-fish-20 --><button class="ec" data-act="updDownload"><span class="ec-in"><span class="ec-tile"><i class="glow"></i><i class="face"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+DLI+'"/></svg></i></span><span class="ec-t"><b>Update now</b><small>v'+esc(u.latest)+' · installs when you close ASD</small></span><span class="ec-d"><i></i><i></i><i></i></span></span></button></div>';
     case 'downloading': return '<div class="ubox" id="udl"><!-- uiverse.io: alexruix/big-octopus-60 --><div class="dl" role="status" aria-label="Downloading"><span class="dl-t">Downloading</span><span class="dl-l"></span></div><p class="meta" id="udlmeta">'+dlMeta(u)+'</p><p>Keep working. The file is checked before it\'s used.</p></div>';
     case 'ready': return '<div class="ubox"><div class="ucheck" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><h3>Ready to install</h3><p>v'+esc(u.latest)+' installs by itself when you close ASD. Your shortcuts, views and license stay.</p></div>';
     case 'error': return '<div class="ubox"><div class="ucheck err" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 7v6M12 17h.01"/></svg></div><h3>Something went wrong</h3><p>'+esc(u.error||u.message||'Please try again in a minute.')+'</p><button class="uagain" data-act="updCheck">Check again</button></div>';
-    case 'uptodate': return '<div class="ubox"><div class="ucheck" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><h3>You\'re up to date</h3><p>'+(u.installed?'Rasekh '+esc(u.installed)+'.':'')+'</p><button class="uagain" data-act="updCheck">Check again</button></div>';
-    default: return '<div class="ubox"><h3>Updates</h3><p>'+(u.installed?'You have Rasekh '+esc(u.installed)+'.':'')+'</p><button class="uagain" data-act="updCheck">Check for updates</button></div>';
+    case 'uptodate': return updRow('<div class="ucheck">'+OKI+'</div>','You\'re up to date',u.installed?'Rasekh '+esc(u.installed):'','Check again');
+    default: return updRow('',u.installed?'You have Rasekh '+esc(u.installed):'Updates','','Check for updates');
   }
 }
 function updShow(){var b=document.getElementById('updbox'),m=document.getElementById('udlmeta');if(m&&S.upd&&S.upd.state==='downloading')m.innerHTML=dlMeta(S.upd);else if(b)b.innerHTML=updHtml();var w=document.querySelector('.dk[data-id="whatsnew"] button');if(w){var g=w.querySelector('.gdot');if(updHas()&&!g){w.insertAdjacentHTML('beforeend','<span class="gdot" aria-label="Update ready"></span>');}else if(!updHas()&&g)g.remove();}
@@ -602,6 +637,8 @@ document.addEventListener('click',function(e){
     case 'cardAdd':closeStage();break;
     case 'snd':muted=!muted;store('myrasekh.mute',muted?'1':'0');t.textContent=muted?'Sound off':'Sound on';if(muted)stopMusic();else{var fl=document.getElementById('rflip');if(!fl||fl.classList.contains('open'))startMusic();}break;
     case 'allVersions':S.allVersions=true;loadVersions();break;
+    case 'wnOpen':wnOpen(+t.getAttribute('data-i'));break;
+    case 'wnClose':wnClose();break;
     case 'updCheck':S.upd=Object.assign({},S.upd||{},{state:'checking'});updShow();updAsk('check');break;
     case 'updDownload':S.upd=Object.assign({},S.upd||{},{state:'downloading',progress:-1});updShow();updAsk('download');break;
     case 'setBuddy':setBuddy(t.getAttribute('data-k'));break;
@@ -611,9 +648,13 @@ document.addEventListener('click',function(e){
 document.addEventListener('error',function(e){var t=e.target;if(t&&t.tagName==='IMG'&&!t.closest('.rback'))t.remove();},true);
 if(WV)WV.addEventListener('message',function(e){var m=e.data;if(typeof m==='string'){try{m=JSON.parse(m);}catch(x){return;}}if(!m)return;
   if(m.type==='go'){var sec=m.section==='updates'?'whatsnew':m.section;if(S.data)go(sec);else if(VIEWS.indexOf(sec)>=0)S.view=sec;}
+  else if(m.type==='whatsnew'&&m.data){S.wnArts=m.arts||[];S.wnIcons=m.icons;if(m.installed)INSTALLED=String(m.installed).replace(/[^0-9.]/g,'');wnSet(m.data);wnShow();}
   else if(m.type==='update'){S.upd=m;if(m.installed&&!INSTALLED)INSTALLED=String(m.installed).replace(/[^0-9.]/g,'');updShow();}});
 if(WV)updAsk('get');
-document.addEventListener('keydown',function(e){if(e.key==='Escape'){if(document.getElementById('rmodal'))closeStage();else if(document.getElementById('modal'))orderClose();else if(WV)post({type:'close'});}});
+document.addEventListener('keydown',function(e){var wm=document.getElementById('wnm');
+  if(wm&&e.key==='ArrowLeft')wnOpen(S.wnAt-1);else if(wm&&e.key==='ArrowRight')wnOpen(S.wnAt+1);
+  else if(wm&&e.key==='Tab'){var f=wm.querySelectorAll('button:not(:disabled),[tabindex]'),l=f[f.length-1];if(e.shiftKey&&document.activeElement===f[0]){e.preventDefault();l.focus();}else if(!e.shiftKey&&document.activeElement===l){e.preventDefault();f[0].focus();}}
+  if(e.key==='Escape'){if(document.getElementById('wnm'))wnClose();else if(document.getElementById('rmodal'))closeStage();else if(document.getElementById('modal'))orderClose();else if(WV)post({type:'close'});}});
 
 /* ---------- demo data (?demo=1) ---------- */
 var Demo={
