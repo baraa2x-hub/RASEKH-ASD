@@ -1,12 +1,11 @@
 {
-  "version": "1.9.89",
-  "released": "2026-12-23",
-  "download": "https://rasekh-asd.rasekh-tools.workers.dev/downloads/Rasekh-ASD-Pro-Setup-v1.9.89.zip",
-  "sha256": "4db27f63bed2ddbf6981424557fba102b42817d80ee078498beeb8086b3a7ec3",
+  "version": "1.9.93",
+  "released": "2026-12-24",
+  "download": "https://rasekh-asd.rasekh-tools.workers.dev/downloads/Rasekh-ASD-Pro-Setup-v1.9.93.zip",
+  "sha256": "fd8faa378f862c646041d40fba5e49c134e00a40cb575e8442bc4cefa20a1702",
   "notes": [
-    "What's New in My Rasekh: every version has its own banner and notes",
-    "Arc Distribution works on any closed wall outline",
-    "Descriptions follow slanted walls",
-    "Bar Source draws a box with arrows to where the bar goes"
+    "New Pro tool Bar Match: give bars, bar views and points the look of one source in one go",
+    "Bar Match copies all 255 index colors, also those picked in Select Color",
+    "New Pro tool BBS to Excel: your bar schedule as an Excel file; Bar Source counts hollow points too"
   ]
 }
