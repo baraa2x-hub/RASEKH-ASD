@@ -282,7 +282,7 @@ function dockBadge(){
   var b=document.querySelector('.dk[data-id="notifications"] button');if(!b)return;var o=b.querySelector('.badge'),n=S.data.unread;if(o)o.remove();
   if(n>0){o=document.createElement('span');o.className='badge';o.setAttribute('aria-label',n+' unread');o.textContent=n;b.appendChild(o);}
 }
-function go(v){wnClose();if(VIEWS.indexOf(v)<0)v='home';S.view=v;history.replaceState(null,'','#'+v);render();window.scrollTo(0,0);}
+function go(v){wnClose();zoomClose();if(VIEWS.indexOf(v)<0)v='home';S.view=v;history.replaceState(null,'','#'+v);render();window.scrollTo(0,0);}
 window.addEventListener('hashchange',function(){var h=location.hash.replace('#','');if(S.data&&VIEWS.indexOf(h)>=0&&h!==S.view){S.view=h;render();}});
 
 /* magnifying dock (mouse x -> size), labels on the nearest item */
@@ -357,22 +357,53 @@ function fbSend(btn){
 }
 
 /* ---------- notifications ---------- */
+/* A notification opens and closes with a press. New ones start open, read ones closed; what the user pressed wins until the window closes. */
+var OPEN={};
+function isOpen(n){return OPEN[n.id]===undefined?!n.read:OPEN[n.id];}
+function picBtn(src){return '<button class="npic" data-act="zoomPic" aria-label="Show the picture big"><img src="'+src+'" alt="" referrerpolicy="no-referrer"></button>';}
 function notifView(){
   var list=S.data.notifications||[];
   return '<section class="sec"><button class="lnk" data-act="go" data-v="home" style="align-self:flex-start">← Home</button><div class="sech"><h2>Notifications</h2>'+
    (S.data.unread>0?'<button class="outline" data-act="readAll">Mark all as read</button>':'')+'</div>'+
    (list.length?list.map(function(n,i){var t=TINTS[i%4],l=safeUrl(n.link),im=safeUrl(n.image)||(/^img:[0-9a-f]{24}$/.test(n.image||'')?n.image:'');
-     return '<article class="nitem'+(n.read?'':' unread')+'" id="n-'+esc(n.id)+'" data-act="readOne" data-id="'+esc(n.id)+'"><span class="ic" style="background:'+t[0]+';color:'+t[1]+'">'+'<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+ICON.msg+'"/></svg></span>'+
-      '<div class="tx"><time datetime="'+esc(n.date)+'">'+esc(ago(n.date))+'</time><h3>'+esc(n.title)+'</h3><p>'+esc(n.text)+'</p>'+
-      (im?(im.indexOf('img:')?'<img src="'+esc(im)+'" alt="" loading="lazy" referrerpolicy="no-referrer">':PICS[im]?'<img src="'+PICS[im]+'" alt="">':'<span data-pic="'+esc(im)+'"></span>'):'')+
-      (l?'<a href="'+esc(l)+'" target="_blank" rel="noopener">Open link <span aria-hidden="true">→</span></a>':'')+'</div>'+
-      (n.read?'':'<span class="udot" aria-label="Unread"></span>')+'</article>';}).join('')
+     var more=!!(n.text||im||l),op=more&&isOpen(n);
+     return '<article class="nitem'+(n.read?'':' unread')+(op?' open':'')+'" id="n-'+esc(n.id)+'" data-act="readOne" data-id="'+esc(n.id)+'"><span class="ic" style="background:'+t[0]+';color:'+t[1]+'">'+'<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+ICON.msg+'"/></svg></span>'+
+      '<div class="tx"><time datetime="'+esc(n.date)+'">'+esc(ago(n.date))+'</time><h3>'+esc(n.title)+'</h3><div class="nb"><div><p>'+esc(n.text)+'</p>'+
+      (im?(im.indexOf('img:')?picBtn(esc(im)):PICS[im]?picBtn(PICS[im]):'<span data-pic="'+esc(im)+'"></span>'):'')+
+      (l?'<a href="'+esc(l)+'" target="_blank" rel="noopener">Open link <span aria-hidden="true">→</span></a>':'')+'</div></div></div>'+
+      (n.read?'':'<span class="udot" aria-label="Unread"></span>')+
+      (more?'<button class="nchev" aria-expanded="'+op+'" aria-label="Show or hide: '+esc(n.title)+'"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>':'')+'</article>';}).join('')
    :'<p class="empty">No notifications yet. News from Rasekh shows up here.</p>')+'</section>';
 }
 /* a picture the owner uploaded: kept on the server, asked for once when the list is open */
 var PICS={};
 function loadPics(){[].forEach.call(document.querySelectorAll('[data-pic]'),function(x){var k=x.getAttribute('data-pic');
-  api('meImage',{session:S.session,id:k.slice(4)}).then(function(r){if(!r.ok||!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(r.image||''))return;PICS[k]=r.image;if(!document.body.contains(x))return;var i=new Image();i.alt='';i.src=r.image;x.replaceWith(i);});});}
+  api('meImage',{session:S.session,id:k.slice(4)}).then(function(r){if(!r.ok||!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(r.image||''))return;PICS[k]=r.image;if(!document.body.contains(x))return;x.outerHTML=picBtn(r.image);});});}
+/* One notification was seen: the dot and the number on the bell go without drawing the page again. */
+function seen(t){
+  markRead([t.getAttribute('data-id')]);t.classList.remove('unread');var dot=t.querySelector('.udot');if(dot)dot.remove();dockBadge();
+}
+/* The picture, big. Press it (or turn the wheel) to go closer, drag to move, press again to go back. Esc, X or outside closes. */
+function zoomPic(src,from){
+  zoomClose();
+  var m=document.createElement('div');m.id='zoom';m.className='zoom';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.setAttribute('aria-label','Picture');
+  m.innerHTML='<img alt="" draggable="false"><button class="wclose" data-act="zoomClose" aria-label="Close">'+ico(ICON.x,2)+'</button>';
+  var i=m.firstChild,k=1,x=0,y=0,drag=null,moved=false;
+  function size(){if(!i.naturalWidth)return;var s=Math.min((innerWidth-48)/i.naturalWidth,(innerHeight-48)/i.naturalHeight,2.5);i.style.width=Math.round(i.naturalWidth*s)+'px';}
+  function put(){var mx=Math.max(0,(i.offsetWidth*k-innerWidth)/2+24),my=Math.max(0,(i.offsetHeight*k-innerHeight)/2+24);x=Math.max(-mx,Math.min(mx,x));y=Math.max(-my,Math.min(my,y));
+    if(k===1)x=y=0;i.style.transform='translate('+x+'px,'+y+'px) scale('+k+')';m.classList.toggle('in',k>1);}
+  function to(n,cx,cy){n=Math.max(1,Math.min(6,n));var dx=cx-innerWidth/2,dy=cy-innerHeight/2;x=dx-(dx-x)*n/k;y=dy-(dy-y)*n/k;k=n;put();}
+  i.onload=size;i.referrerPolicy='no-referrer';i.src=src;size();
+  m.addEventListener('wheel',function(e){e.preventDefault();to(k*(e.deltaY<0?1.2:1/1.2),e.clientX,e.clientY);},{passive:false});
+  i.addEventListener('pointerdown',function(e){drag=[e.clientX-x,e.clientY-y,e.clientX,e.clientY];moved=false;try{i.setPointerCapture(e.pointerId);}catch(_){}m.classList.add('drag');});
+  i.addEventListener('pointermove',function(e){if(!drag)return;if(Math.abs(e.clientX-drag[2])+Math.abs(e.clientY-drag[3])>4)moved=true;if(moved&&k>1){x=e.clientX-drag[0];y=e.clientY-drag[1];put();}});
+  i.addEventListener('pointerup',function(){drag=null;m.classList.remove('drag');});
+  i.addEventListener('pointercancel',function(){drag=null;m.classList.remove('drag');});
+  m.addEventListener('click',function(e){if(e.target===m)zoomClose();else if(e.target===i&&!moved)to(k>1?1:2.5,e.clientX,e.clientY);});
+  m._r=function(){size();put();};window.addEventListener('resize',m._r);m._from=from;
+  document.body.appendChild(m);document.documentElement.style.overflow='hidden';m.querySelector('.wclose').focus({preventScroll:true});
+}
+function zoomClose(){var m=document.getElementById('zoom');if(!m)return;window.removeEventListener('resize',m._r);m.remove();document.documentElement.style.overflow='';if(m._from&&document.body.contains(m._from))m._from.focus({preventScroll:true});}
 function markRead(ids){
   var d=S.data,ch=false;(d.notifications||[]).forEach(function(n){if(!n.read&&(ids===true||ids.indexOf(n.id)>=0)){n.read=true;ch=true;}});
   if(!ch)return;
@@ -766,8 +797,11 @@ document.addEventListener('click',function(e){
     case 'siDone':
       t.disabled=true;
       api('meAvatar',{session:S.session,kind:SI.buddy}).then(function(r){if(!S.data)return refresh(false);S.data.user.avatar=SI.buddy;badge();S.view='home';render();if(!r.ok)toast(r.error,true);});break;
-    case 'openNote':markRead([t.getAttribute('data-id')]);S.view='notifications';history.replaceState(null,'','#notifications');render();var el=document.getElementById('n-'+t.getAttribute('data-id'));if(el)el.scrollIntoView({block:'center'});break;
-    case 'readOne':if(e.target.closest('a'))markRead([t.getAttribute('data-id')]);else{markRead([t.getAttribute('data-id')]);t.classList.remove('unread');var dot=t.querySelector('.udot');if(dot)dot.remove();var bd=document.querySelector('.dk .badge');if(bd){if(S.data.unread>0)bd.textContent=S.data.unread;else bd.remove();}}break;
+    case 'openNote':OPEN[t.getAttribute('data-id')]=true;markRead([t.getAttribute('data-id')]);S.view='notifications';history.replaceState(null,'','#notifications');render();var el=document.getElementById('n-'+t.getAttribute('data-id'));if(el)el.scrollIntoView({block:'center'});break;
+    case 'readOne':seen(t);if(e.target.closest('a')||String(getSelection()))break;
+      var chev=t.querySelector('.nchev');if(!chev)break;var opn=t.classList.toggle('open');OPEN[t.getAttribute('data-id')]=opn;chev.setAttribute('aria-expanded',opn);break;
+    case 'zoomPic':seen(t.closest('.nitem'));zoomPic(t.querySelector('img').src,t);break;
+    case 'zoomClose':zoomClose();break;
     case 'readAll':markRead(true);render();break;
     case 'fbPick':FB.i=+t.getAttribute('data-i');FB.sent=false;mountFeedback();break;
     case 'fbSend':fbSend(t);break;
@@ -804,7 +838,7 @@ if(WV)updAsk('get');
 document.addEventListener('keydown',function(e){var wm=document.getElementById('wnm');
   if(wm&&e.key==='ArrowLeft')wnOpen(S.wnAt-1);else if(wm&&e.key==='ArrowRight')wnOpen(S.wnAt+1);
   else if(wm&&e.key==='Tab'){var f=wm.querySelectorAll('button:not(:disabled),[tabindex]'),l=f[f.length-1];if(e.shiftKey&&document.activeElement===f[0]){e.preventDefault();l.focus();}else if(!e.shiftKey&&document.activeElement===l){e.preventDefault();f[0].focus();}}
-  if(e.key==='Escape'){if(document.getElementById('wnm'))wnClose();else if(document.getElementById('rmodal'))closeStage();else if(document.getElementById('modal'))orderClose();else if(WV)post({type:'close'});}});
+  if(e.key==='Escape'){if(document.getElementById('zoom'))zoomClose();else if(document.getElementById('wnm'))wnClose();else if(document.getElementById('rmodal'))closeStage();else if(document.getElementById('modal'))orderClose();else if(WV)post({type:'close'});}});
 
 /* ---------- demo data (?demo=1) ---------- */
 var Demo={
