@@ -303,7 +303,7 @@ function homeView(){
   var greet=h<5?'Good evening,':h<12?'Good morning,':h<18?'Good afternoon,':'Good evening,';
   var notes=(d.notifications||[]).slice(0,6);
   var bub=d.unread>0?'<button class="bubble" data-act="go" data-v="notifications">'+d.unread+' new for you!</button>':'';
-  return '<div class="home view">'+
+  return '<div class="home view">'+offerCard(true)+
   '<section class="hero"><div class="who"><div class="bob">'+Buddy.svg(u.avatar||'beam',220)+'</div>'+bub+'</div>'+
   '<div class="hello"><p class="g">'+greet+'</p><h1>'+esc(first(u.name))+'</h1>'+
   '<p class="mail">'+esc(u.gmail)+' · <button class="lnk" data-act="go" data-v="profile">Change buddy</button></p>'+
@@ -462,15 +462,19 @@ function updShow(){var b=document.getElementById('updbox'),m=document.getElement
 /* ---------- plan ---------- */
 var PLANS=[{id:'pro1m',label:'1 month',usd:5},{id:'pro3m',label:'3 months',usd:10},{id:'pro1y',label:'1 year',usd:48}];
 var pick='pro3m';
+/* The offer, while it runs: on Home and in My plan. */
+function offerCard(home){
+  var o=S.data.offer;
+  if(!o||!o.title||(o.endsAt&&pd(o.endsAt)<=new Date()))return '';
+  return '<div class="offer'+(home?' hot':'')+'"><div class="t"><p class="k">OFFER FOR YOU</p><h3>'+esc(o.title)+'</h3><p>'+esc(o.text||'')+'</p></div>'+
+   (o.endsAt?'<div class="cd" id="cd" data-end="'+esc(o.endsAt)+'" aria-label="Offer ends in"></div>':'')+
+   '<button class="gold" data-act="order" data-plan="'+esc(o.plan||'pro1y')+'">Get the offer <span aria-hidden="true">→</span></button></div>';
+}
 function planView(){
-  var d=S.data,p=d.plan||{},u=d.user,o=d.offer;
+  var d=S.data,p=d.plan||{},u=d.user;
   var pct=p.forever?100:(p.totalDays?Math.max(0,Math.min(100,Math.round(100*p.daysLeft/p.totalDays))):0);
   var h='<section class="sec" style="gap:16px"><button class="lnk" data-act="go" data-v="home" style="align-self:flex-start">← Home</button><h2>My plan</h2>';
-  if(o&&o.title&&(!o.endsAt||pd(o.endsAt)>new Date())){
-    h+='<div class="offer"><div class="t"><p class="k">OFFER FOR YOU</p><h3>'+esc(o.title)+'</h3><p>'+esc(o.text||'')+'</p></div>'+
-     (o.endsAt?'<div class="cd" id="cd" data-end="'+esc(o.endsAt)+'" aria-label="Offer ends in"></div>':'')+
-     '<button class="gold" data-act="order" data-plan="'+esc(o.plan||'pro1y')+'">Get the offer <span aria-hidden="true">→</span></button></div>';
-  }
+  h+=offerCard(false);
   h+='<div class="prow"><div class="printer"><div class="phead"><span><i class="led" id="led"></i>RASEKH PRINTER</span><button data-act="reprint">Print again</button></div><div class="slot"></div>'+
    '<div class="paperw"><div class="roll" id="roll"><div class="rcpt"><p class="h">RASEKH · '+(p.id==='trial1m'?'FREE TRIAL':'PRO')+'</p><p class="s">receipt for '+esc(u.name)+'</p>'+
    '<dl>'+(p.receiptNo?'<dt>NO.</dt><dd>'+esc(p.receiptNo)+'</dd>':'')+'<dt>PLAN</dt><dd>'+esc(p.name||'Pro')+'</dd><dt>GMAIL</dt><dd class="gm">'+esc(u.gmail)+'</dd><dt>START</dt><dd>'+esc(fdate(p.start)||'–')+'</dd>'+
