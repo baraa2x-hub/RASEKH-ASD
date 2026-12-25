@@ -1089,6 +1089,87 @@ var _fx = (() => {
       }
     );
   }
+  function drawPetal(g, shape, s, col) {
+    g.fillStyle = col;
+    g.beginPath();
+    if (shape === "clover") {
+      for (let k = 0; k < 3; k++) {
+        g.save();
+        g.rotate((k * Math.PI * 2) / 3);
+        g.moveTo(0, 0);
+        g.bezierCurveTo(-s * 0.9, -s * 0.5, -s * 0.55, -s * 1.25, 0, -s * 0.75);
+        g.bezierCurveTo(s * 0.55, -s * 1.25, s * 0.9, -s * 0.5, 0, 0);
+        g.restore();
+      }
+      g.fill();
+      g.strokeStyle = lift(col, -0.3);
+      g.lineWidth = Math.max(0.6, s * 0.12);
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.quadraticCurveTo(s * 0.2, s * 0.6, s * 0.1, s * 1.05);
+      g.stroke();
+    } else if (shape === "leaf") {
+      // five lobes, pointed: a simple maple
+      const N = 60;
+      for (let i = 0; i <= N; i++) {
+        const th = (i / N) * Math.PI * 2 - Math.PI / 2;
+        const lobe = Math.pow(Math.abs(Math.cos((th + Math.PI / 2) * 2.5)), 0.6);
+        const r =
+          s *
+          (0.55 + 0.6 * lobe) *
+          (th > Math.PI * 0.3 && th < Math.PI * 0.7 ? 0.55 : 1);
+        const x = Math.cos(th) * r,
+          y = Math.sin(th) * r;
+        i ? g.lineTo(x, y) : g.moveTo(x, y);
+      }
+      g.closePath();
+      g.fill();
+      g.strokeStyle = lift(col, -0.28);
+      g.lineWidth = Math.max(0.5, s * 0.08);
+      g.beginPath();
+      g.moveTo(0, s * 1.1);
+      g.lineTo(0, -s * 0.9);
+      g.moveTo(0, 0);
+      g.lineTo(-s * 0.7, -s * 0.45);
+      g.moveTo(0, 0);
+      g.lineTo(s * 0.7, -s * 0.45);
+      g.stroke();
+    } else if (shape === "marigold") {
+      const N = 48;
+      for (let i = 0; i <= N; i++) {
+        const th = (i / N) * Math.PI * 2;
+        const r =
+          s * (0.8 + 0.2 * Math.sin(th * 9)) * (0.92 + 0.08 * Math.sin(th * 23));
+        i
+          ? g.lineTo(Math.cos(th) * r, Math.sin(th) * r)
+          : g.moveTo(Math.cos(th) * r, Math.sin(th) * r);
+      }
+      g.closePath();
+      g.fill();
+      g.fillStyle = lift(col, -0.22);
+      g.beginPath();
+      g.arc(0, 0, s * 0.42, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = lift(col, 0.25);
+      g.beginPath();
+      g.arc(-s * 0.12, -s * 0.12, s * 0.16, 0, Math.PI * 2);
+      g.fill();
+    } else {
+      g.moveTo(0, -s);
+      g.lineTo(s * 0.18, -s * 0.78);
+      g.bezierCurveTo(s * 0.9, -s * 0.7, s * 0.75, s * 0.75, 0, s);
+      g.bezierCurveTo(
+        -s * 0.75,
+        s * 0.75,
+        -s * 0.9,
+        -s * 0.7,
+        -s * 0.18,
+        -s * 0.78,
+      );
+      g.closePath();
+      g.fill();
+    }
+  }
   function petalsFx({ W, H, ox, oy, sfx, o }) {
     const PAL = o?.pal ?? ["#ffc4d4", "#ffb0c4", "#ffd9e3"];
     const shape = o?.shape ?? "petal";

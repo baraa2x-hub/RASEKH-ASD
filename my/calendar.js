@@ -146,12 +146,14 @@ function coming(t,n,all){
 
 /* ---------- effects ---------- */
 var fx=[],running=false,sfx=null,still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+/* an effect that fails is dropped alone: it must never stop the drawing and leave the last frame on the card */
+function safe(f,run){try{return run();}catch(e){var i=fx.indexOf(f);if(i>=0)fx.splice(i,1);if(window.console)console.error('calendar effect',e);return true;}}
 function paint(dt){
   var card=document.getElementById('cal'),cv=document.getElementById('calf'),bv=document.getElementById('calb');if(!card)return false;
   var W=card.clientWidth,H=card.clientHeight,r=Math.min(2,devicePixelRatio||1);
   var gs=[cv,bv].map(function(c){var w=Math.round(W*r),h=Math.round(H*r);if(c.width!==w||c.height!==h){c.width=w;c.height=h;}var g=c.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,W,H);return g;});
-  for(var i=fx.length-1;i>=0;i--){var f=fx[i];f.age=(f.age||0)+dt;if(f.age>20)f.dying=true;/* rest after 20 s: ASD needs the processor */if(f.dying)f.alpha-=dt*(f.age>20?.6:1.8);if((dt>0&&!f.step(dt))||f.alpha<=0)fx.splice(i,1);}
-  fx.forEach(function(f){var a=Math.max(0,f.alpha);if(f.back){gs[1].save();f.back(gs[1],a);gs[1].restore();}gs[0].save();f.draw(gs[0],a);gs[0].restore();});
+  for(var i=fx.length-1;i>=0;i--){var f=fx[i];f.age=(f.age||0)+dt;if(f.age>20)f.dying=true;/* rest after 20 s: ASD needs the processor */if(f.dying)f.alpha-=dt*(f.age>20?.6:1.8);if(((dt>0&&!safe(f,function(){return f.step(dt);}))||f.alpha<=0)&&fx[i]===f)fx.splice(i,1);}
+  fx.slice().forEach(function(f){var a=Math.max(0,f.alpha);if(f.back){gs[1].save();safe(f,function(){f.back(gs[1],a);});gs[1].restore();}gs[0].save();safe(f,function(){f.draw(gs[0],a);});gs[0].restore();});
   return fx.length>0;
 }
 function loop(){if(running||still)return;running=true;var last=performance.now();requestAnimationFrame(function step(now){var dt=Math.min(.05,(now-last)/1000);last=now;if(paint(dt))requestAnimationFrame(step);else{running=false;if(!document.getElementById('cal'))fx=[];}});}
