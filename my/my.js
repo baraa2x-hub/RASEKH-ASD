@@ -1,6 +1,6 @@
 /* My Rasekh: account page for Rasekh Pro users.
    Talks to the Rasekh Apps Script server. Plain JS, no build step.
-   URL: ?pc=<ticket from the add-in>  &v=<installed version>  #home|notifications|whatsnew|plan|cards|profile
+   URL: ?pc=<ticket from the add-in>  &v=<installed version>  #home|calendar|notifications|whatsnew|plan|cards|profile
    ?first=new|wait  this PC is not activated yet: the page asks "free month or Pro" and the add-in does the activation
    (messages "activate", docs/my-rasekh-api.md). &g=<masked Gmail> &k=trial go with first=wait (a code is on its way).
    ?demo=1 shows sample data without the server. */
@@ -10,7 +10,7 @@ var API='https://script.google.com/macros/s/AKfycbxT48Q2pCvqdwzqHpzPIahhcU1mj_1k
 var KEY='myrasekh.session';
 var ASSET='https://rasekh.local/';
 var TONES=['#5f3f32','#1b311c','#2e0144','#044142','#814f1c'];
-var VIEWS=['home','notifications','whatsnew','plan','cards','profile'];
+var VIEWS=['home','calendar','notifications','whatsnew','plan','cards','profile'];
 var qs=new URLSearchParams(location.search);
 var DEMO=qs.get('demo')==='1';
 var PC=qs.get('pc')||'';
@@ -35,6 +35,7 @@ function ago(s){var d=pd(s);if(!d)return '';var m=(Date.now()-d)/6e4;if(m<60)ret
 function first(n){return String(n||'').trim().split(/\s+/)[0]||'there';}
 function toast(msg,err){var t=document.createElement('div');t.className='toast'+(err?' err':'');t.setAttribute('role','status');t.textContent=msg;document.body.appendChild(t);setTimeout(function(){t.remove();},err?5200:3000);}
 var ICON={
+ calendar:'M5 5h14a1.5 1.5 0 0 1 1.5 1.5V19a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19V6.5A1.5 1.5 0 0 1 5 5z M3.5 10h17 M8 3v4 M16 3v4 M8 14h.01 M12 14h.01 M16 14h.01 M8 17h.01 M12 17h.01',
  home:'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
  notifications:'M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9 M10.3 21a1.94 1.94 0 0 0 3.4 0',
  whatsnew:'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z',
@@ -43,7 +44,7 @@ var ICON={
  profile:'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4 21a8 8 0 0 1 16 0',
  msg:'M4 5h16v11H8l-4 4z', x:'M6 6l12 12M18 6 6 18'
 };
-var LABEL={home:'Home',notifications:'Notifications',whatsnew:"What's New",plan:'My plan',cards:'My cards',profile:'Profile'};
+var LABEL={home:'Home',calendar:'Calendar',notifications:'Notifications',whatsnew:"What's New",plan:'My plan',cards:'My cards',profile:'Profile'};
 function ico(d,sw){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+(sw||1.8)+'" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+d+'"/></svg>';}
 var TINTS=[['rgba(139,92,246,.18)','#C4B5FD'],['rgba(245,181,68,.16)','#F5C46E'],['rgba(52,211,153,.14)','#6EE7B7'],['rgba(244,114,182,.14)','#F9A8D4']];
 
@@ -259,9 +260,9 @@ function render(){
   var v=S.view;
   var html='<div class="app"><div class="dockbar"><nav class="dock" id="dock" aria-label="My Rasekh menu">'+
     VIEWS.map(function(id){return '<div class="dk'+(id===v?' on':'')+'" data-id="'+id+'"><button data-act="go" data-v="'+id+'" aria-label="'+LABEL[id]+'"'+(id===v?' aria-current="page"':'')+'>'+ico(ICON[id])+
-      (id==='notifications'&&d.unread>0?'<span class="badge" aria-label="'+d.unread+' unread">'+d.unread+'</span>':'')+(id==='whatsnew'&&updHas()?'<span class="gdot" aria-label="Update ready"></span>':'')+'</button><span class="tip" role="tooltip">'+LABEL[id]+'</span><span class="dot"></span></div>';}).join('')+
+      (id==='notifications'&&d.unread>0?'<span class="badge" aria-label="'+d.unread+' unread">'+d.unread+'</span>':'')+(id==='calendar'&&Calendar.todayHas()?'<span class="gdot cdot" aria-label="Something today"></span>':'')+(id==='whatsnew'&&updHas()?'<span class="gdot" aria-label="Update ready"></span>':'')+'</button><span class="tip" role="tooltip">'+LABEL[id]+'</span><span class="dot"></span></div>';}).join('')+
     '</nav><button class="dockx" data-act="close" aria-label="Close My Rasekh">'+ico(ICON.x,2)+'</button></div><div class="dockpad"></div><div class="wrap">';
-  html+=(v==='home'?homeView():'<div class="narrow view'+(v==='whatsnew'?' wide':'')+'">'+(v==='notifications'?notifView():v==='whatsnew'?newView():v==='plan'?planView():v==='cards'?cardsView():profileView())+'</div>');
+  html+=(v==='home'?homeView():'<div class="narrow view'+(v==='whatsnew'||v==='calendar'?' wide':'')+'">'+(v==='notifications'?notifView():v==='whatsnew'?newView():v==='plan'?planView():v==='cards'?cardsView():v==='calendar'?Calendar.view():profileView())+'</div>');
   html+='</div></div>';
   app.innerHTML=html;
   dockMagnify();
@@ -270,6 +271,7 @@ function render(){
   if(v==='notifications')loadPics();
   if(v==='whatsnew'||v==='home')loadVersions();
   if(v==='cards')loadCards();
+  if(v==='calendar')Calendar.mount();
   startCountdown();
   Buddy.refresh();
 }
@@ -305,6 +307,7 @@ function homeView(){
   '</div></div></section>'+
   (p.id==='trial1m'&&p.status==='active'?'<p class="'+(p.daysLeft<=7?'warn':'tband')+'">'+(p.daysLeft<=7?'Your free month ends in '+esc(p.daysLeft)+' days. ':'You are on the free trial until '+esc(fdate(p.expiry))+'. ')+'<button class="lnk" data-act="go" data-v="plan">Get Pro</button> any time: the free days you have left are added to your plan.</p>':'')+
   (p.status==='expired'&&p.id==='trial1m'?'<p class="warn">Your free month has ended. <button class="lnk" data-act="go" data-v="plan">Get Pro</button> to open the Pro tools again.</p>':p.status==='expired'?'<p class="warn">Your plan has ended. <button class="lnk" data-act="go" data-v="plan">Renew it</button> to get Pro tools and updates back.</p>':p.status==='blocked'?'<p class="warn">Access is paused. Contact ENG/ AL-BARAA MOHUMMED.</p>':'')+
+  Calendar.strip()+
   '<section class="sec"><div class="shead"><h2>Notifications</h2><button class="lnk" data-act="go" data-v="notifications">See all <span aria-hidden="true">→</span></button></div>'+
   (notes.length?'<div class="nrow">'+notes.map(function(n,i){var t=TINTS[i%4];return '<button class="ncard tile'+(n.read?'':' unread')+'" data-act="openNote" data-id="'+esc(n.id)+'"><span class="bar" style="background:'+t[1]+'"></span><h3>'+esc(n.title)+'</h3><small>'+esc(ago(n.date))+(n.read?'':' · new')+'</small></button>';}).join('')+'</div>'
    :'<p class="empty">No notifications yet. News from Rasekh shows up here.</p>')+'</section>'+
@@ -677,6 +680,38 @@ function setBuddy(k){
   api('meAvatar',{session:S.session,kind:k}).then(function(r){if(!r.ok){S.data.user.avatar=prev;render();badge();toast(r.error,true);}else toast('Buddy saved. It shows in the ribbon too.');});
 }
 
+/* ---------- calendar: the notes on the server, and the user's own dates (calendar.js draws it) ---------- */
+var calQ=Promise.resolve(); /* one request at a time, so a quick add + delete arrives in order */
+function calSend(action,body,undo){
+  calQ=calQ.then(function(){return api(action,Object.assign({session:S.session},body));}).then(function(r){
+    if(r.ok)return;
+    undo();toast(r.error,true);if(S.data&&S.view==='calendar')Calendar.refresh();
+  });
+}
+function calNotes(){return S.data.calendar||(S.data.calendar=[]);}
+Calendar.init({
+  notes:calNotes,
+  save:function(n){
+    var l=calNotes(),i=l.findIndex(function(x){return x.id===n.id;}),old=l[i];
+    if(i<0){n.id=(Date.now().toString(36)+Math.random().toString(36).slice(2,8));l.push(n);}else l[i]=n;
+    toast(i<0?'Note added.':'Note saved.');
+    calSend('meNoteSave',{id:n.id,date:n.date,text:n.text,color:n.color,remind:!!n.remind,yearly:!!n.yearly,tz:new Date().getTimezoneOffset()},function(){
+      var a=calNotes(),k=a.indexOf(n);if(k>=0){if(old)a[k]=old;else a.splice(k,1);}});
+  },
+  del:function(id){
+    var l=calNotes(),i=l.findIndex(function(x){return x.id===id;});if(i<0)return;var n=l.splice(i,1)[0];
+    toast('Note deleted.');calSend('meNoteDel',{id:id},function(){calNotes().push(n);});
+  },
+  own:function(){
+    var d=S.data,p=d.plan||{},c=d.cards,o=[],e=p.expiry&&!p.forever?pd(p.expiry):null,trial=p.id==='trial1m',go=trial?'Get Pro':'Renew';
+    if(e){var w=new Date(e.getFullYear(),e.getMonth(),e.getDate()-7);
+      o.push({date:Calendar.key(w),title:trial?'Your free month ends in 7 days':'Your plan ends in 7 days',icon:'bell',text:(trial?'Get Pro before ':'Renew before ')+fdate(p.expiry)+' to keep the Pro tools open.',go:'plan',goText:go});
+      o.push({date:Calendar.key(e),title:trial?'Your free month ends':'Your plan ends',icon:'plan',text:p.name+'. Last day of the Pro tools and updates.',go:'plan',goText:go});}
+    if(c&&c.until&&!c.ended)o.push({date:c.until,title:'Last day for Collection '+c.collection,icon:'cards',text:'You have '+c.have+' of '+c.total+' cards.',go:'cards',goText:'My cards'});
+    return o;
+  }
+});
+
 /* ---------- events ---------- */
 document.addEventListener('click',function(e){
   var t=e.target.closest('[data-act]');if(!t)return;
@@ -752,7 +787,7 @@ var Demo={
       case 'activate':if(b.do==='redeem'&&b.code==='STR-0000-0000')return {ok:false,error:'That code is not right. Copy it from the email again (it looks like STR-XXXX-XXXX).'};
         if(b.do==='request'&&/^used/.test(b.gmail))return {ok:false,code:'used',error:'This PC already used its free month.'};
         return {ok:true,session:'demo',masked:(b.gmail||'you@gmail.com').replace(/^(.{2}).*(@.*)$/,'$1•••$2')};
-      case 'meAttach':case 'meRead':case 'meLogout':case 'meFeedback':case 'meCardClaim':return {ok:true};
+      case 'meAttach':case 'meRead':case 'meLogout':case 'meFeedback':case 'meCardClaim':case 'meNoteSave':case 'meNoteDel':return {ok:true};
       case 'meAvatar':st.avatar=b.kind;return {ok:true};
       case 'rate':return {ok:true,prices:{pro1m:280,pro3m:550,pro1y:2640},payLink:'https://ipn.eg/S/albaraamohummed/instapay/9yHc5U'};
       case 'order':return {ok:true,order:'ORD-0042',amountEgp:{pro1m:280,pro3m:550,pro1y:2640}[b.plan],payLink:'https://ipn.eg/S/albaraamohummed/instapay/9yHc5U'};
@@ -778,6 +813,7 @@ var Demo={
           history:[{name:'Pro · 3 months',start:start,end:exp,status:'active'},{name:'Pro · 1 month',start:new Date(now-74*864e5).toISOString().slice(0,10),end:start,status:'ended'}],
           notifications:notes,unread:notes.filter(function(n){return !n.read;}).length,
           offer:{title:'1 year of Pro for $48',text:'Save 20% compared to paying monthly.',endsAt:new Date(now+2*864e5+14*36e5+22*6e4).toISOString(),plan:'pro1y'},
+          calendar:[{id:'demonote1',date:Calendar.key(new Date(now+3*864e5)),text:'Submit the retaining wall drawings',color:'#F472B6',remind:true,yearly:false}],
           comingSoon:[{title:'Collection 02 reward cards',text:'5 new cards, collect all for 3 months free'},{title:'New tools',text:'More bar tools for ASD are on the way.'}],
           cards:{collection:'01',name:'Palestine',have:st.cards,total:5,reward:'1 month',next:{ready:st.cards<4,inHours:0},claim:st.claim}};
     }
