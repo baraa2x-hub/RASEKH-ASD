@@ -57,7 +57,9 @@ function api(action,body){
     .catch(function(){return {ok:false,error:'No connection to the Rasekh server. Check your internet and try again.',offline:true};});
 }
 function post(msg){try{if(WV)WV.postMessage(msg);}catch(e){}}
-function badge(){var d=S.data;if(!d)return;post({type:'badge',unread:d.unread||0,avatar:d.user.avatar||'beam',name:d.user.name||''});}
+/* the add-in adds due calendar reminders itself, so this is the number without them */
+function news(){var d=S.data;return (d.newsUnread==null?d.unread:d.newsUnread)||0;}
+function badge(){var d=S.data;if(!d)return;post({type:'badge',unread:news(),avatar:d.user.avatar||'beam',name:d.user.name||''});}
 
 /* ---------- boot ---------- */
 function boot(){
@@ -82,7 +84,7 @@ function refresh(first){
       if(r&&r.code&&r.code!=='signin'){offline(r.error);return;}
       store(KEY,null);S.session=null;signIn(r&&r.code==='signin'?'':(r&&r.error));return;
     }
-    S.data=r; badge();
+    S.data=r; calSync(); badge();
     if(first&&r.plan.id==='trial1m'&&r.plan.status==='expired'&&S.view==='home'){SI.name=r.user.name;SI.email=r.user.gmail;signIn('','plans',true);return;}
     if(first&&!r.user.avatar){pickFirst();return;}
     render();
@@ -275,6 +277,11 @@ function render(){
   startCountdown();
   Buddy.refresh();
 }
+/* the number on the bell, without drawing the page again */
+function dockBadge(){
+  var b=document.querySelector('.dk[data-id="notifications"] button');if(!b)return;var o=b.querySelector('.badge'),n=S.data.unread;if(o)o.remove();
+  if(n>0){o=document.createElement('span');o.className='badge';o.setAttribute('aria-label',n+' unread');o.textContent=n;b.appendChild(o);}
+}
 function go(v){wnClose();if(VIEWS.indexOf(v)<0)v='home';S.view=v;history.replaceState(null,'','#'+v);render();window.scrollTo(0,0);}
 window.addEventListener('hashchange',function(){var h=location.hash.replace('#','');if(S.data&&VIEWS.indexOf(h)>=0&&h!==S.view){S.view=h;render();}});
 
@@ -368,8 +375,12 @@ function loadPics(){[].forEach.call(document.querySelectorAll('[data-pic]'),func
   api('meImage',{session:S.session,id:k.slice(4)}).then(function(r){if(!r.ok||!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(r.image||''))return;PICS[k]=r.image;if(!document.body.contains(x))return;var i=new Image();i.alt='';i.src=r.image;x.replaceWith(i);});});}
 function markRead(ids){
   var d=S.data,ch=false;(d.notifications||[]).forEach(function(n){if(!n.read&&(ids===true||ids.indexOf(n.id)>=0)){n.read=true;ch=true;}});
-  if(!ch)return;d.unread=(d.notifications||[]).filter(function(n){return !n.read;}).length;badge();
-  api('meRead',ids===true?{session:S.session,all:true}:{session:S.session,ids:ids}).then(function(r){if(r&&r.ok&&typeof r.unread==='number'&&r.unread!==d.unread){d.unread=r.unread;badge();}});
+  if(!ch)return;
+  d.newsUnread=d.notifications.filter(function(n){return !n.read&&String(n.id).indexOf('cal-');}).length;
+  var b=calBox(),mine=d.notifications.filter(function(n){return n.read&&!String(n.id).indexOf('cal-')&&!b.read[n.id];}),news=ids===true||ids.some(function(x){return String(x).indexOf('cal-');});
+  if(mine.length){mine.forEach(function(n){b.read[n.id]=1;});calKeep();calSync();}
+  calCount();badge();
+  if(news)api('meRead',ids===true?{session:S.session,all:true}:{session:S.session,ids:ids.filter(function(x){return String(x).indexOf('cal-');})}).then(function(r){if(r&&r.ok&&typeof r.unread==='number'&&r.unread!==d.newsUnread){d.newsUnread=r.unread;calCount();badge();}});
 }
 
 /* ---------- what's new ---------- */
@@ -654,7 +665,7 @@ function openCard(){
       f.classList.add('open');document.getElementById('rstage').style.setProperty('--halo',TONES[i%5]);
       m.querySelector('.msg').innerHTML='<b>'+esc(c.name||'New card')+'</b><div>'+esc(c.rarity||'')+' · card '+(i+1)+' of '+S.data.cards.total+'</div>';
       m.querySelector('[data-act="cardAdd"]').hidden=false;startMusic();lastNew=i;
-      post({type:'badge',unread:S.data.unread||0,avatar:S.data.user.avatar||'beam',name:S.data.user.name||'',card:!!(r.next&&r.next.ready)});
+      post({type:'badge',unread:news(),avatar:S.data.user.avatar||'beam',name:S.data.user.name||'',card:!!(r.next&&r.next.ready)});
     });
   });
 }
@@ -680,28 +691,47 @@ function setBuddy(k){
   api('meAvatar',{session:S.session,kind:k}).then(function(r){if(!r.ok){S.data.user.avatar=prev;render();badge();toast(r.error,true);}else toast('Buddy saved. It shows in the ribbon too.');});
 }
 
-/* ---------- calendar: the notes on the server, and the user's own dates (calendar.js draws it) ---------- */
-var calQ=Promise.resolve(); /* one request at a time, so a quick add + delete arrives in order */
-function calSend(action,body,undo){
-  calQ=calQ.then(function(){return api(action,Object.assign({session:S.session},body));}).then(function(r){
-    if(r.ok)return;
-    undo();toast(r.error,true);if(S.data&&S.view==='calendar')Calendar.refresh();
-  });
+/* ---------- calendar: notes and reminders stay on this device only (calendar.js draws it) ---------- */
+/* one box for each Gmail, so signing out or another user of this PC never mixes or loses them */
+var CAL=null; /* {who, notes:[{id,date,text,color,remind,yearly}], read:{reminder id:1}} */
+function calBox(){
+  var who=String(S.data.user.gmail||'').toLowerCase();
+  if(CAL&&CAL.who===who)return CAL;
+  var b=null;if(!DEMO)try{b=JSON.parse(load('myrasekh.notes.'+who));}catch(e){}
+  CAL={who:who,notes:b&&Array.isArray(b.notes)?b.notes:DEMO?[{id:'demo',date:Calendar.key(new Date(Date.now()+3*864e5)),text:'Submit the retaining wall drawings',color:'#F472B6',remind:true,yearly:false}]:[],read:b&&b.read||{}};
+  return CAL;
 }
-function calNotes(){return S.data.calendar||(S.data.calendar=[]);}
+function calKeep(){
+  if(DEMO)return true;
+  try{localStorage.setItem('myrasekh.notes.'+CAL.who,JSON.stringify({notes:CAL.notes,read:CAL.read}));return true;}
+  catch(e){toast('This note could not be saved on your PC.',true);return false;}
+}
+/* the days a note's reminder falls on: once, or last year, this year and next year */
+function calDays(n){
+  if(!n.remind)return [];if(!n.yearly)return [n.date];
+  var y=new Date().getFullYear();return [y-1,y,y+1].map(function(a){return a+n.date.slice(4);}).filter(function(k){return k>=n.date&&Calendar.key(pd(k))===k;});
+}
+/* due reminders join the notifications for 7 days; the add-in gets only their days, for the number on the name in the ribbon */
+function calSync(){
+  var d=S.data;if(!d)return;var b=calBox(),now=new Date(),t=Calendar.key(now),from=Calendar.key(new Date(now.getFullYear(),now.getMonth(),now.getDate()-6)),due=[],days=[],read={};
+  b.notes.forEach(function(n){calDays(n).forEach(function(k){
+    if(k<from)return;var id='cal-'+n.id+'-'+k;if(b.read[id])read[id]=1;else days.push(k);
+    if(k<=t)due.push({id:id,date:k+'T00:00:00',title:n.text,text:'Your calendar note for '+fdate(k)+'.',link:'',image:'',read:!!b.read[id]});});});
+  b.read=read;
+  if(d.newsUnread==null)d.newsUnread=d.unread||0;
+  d.notifications=due.concat((d.notifications||[]).filter(function(n){return String(n.id).indexOf('cal-');})).sort(function(x,y){return (pd(y.date)||0)-(pd(x.date)||0);});
+  calCount();post({type:'calendar',days:days.sort().slice(0,100).join(',')});
+}
+function calCount(){var d=S.data;d.unread=(d.newsUnread||0)+d.notifications.filter(function(n){return !n.read&&!String(n.id).indexOf('cal-');}).length;}
 Calendar.init({
-  notes:calNotes,
+  notes:function(){return calBox().notes;},
   save:function(n){
-    var l=calNotes(),i=l.findIndex(function(x){return x.id===n.id;}),old=l[i];
-    if(i<0){n.id=(Date.now().toString(36)+Math.random().toString(36).slice(2,8));l.push(n);}else l[i]=n;
-    toast(i<0?'Note added.':'Note saved.');
-    calSend('meNoteSave',{id:n.id,date:n.date,text:n.text,color:n.color,remind:!!n.remind,yearly:!!n.yearly,tz:new Date().getTimezoneOffset()},function(){
-      var a=calNotes(),k=a.indexOf(n);if(k>=0){if(old)a[k]=old;else a.splice(k,1);}});
+    var b=calBox(),old=b.notes.slice(),i=b.notes.findIndex(function(x){return x.id===n.id;});
+    if(i<0){n.id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);b.notes.push(n);}else b.notes[i]=n;
+    if(!calKeep()){b.notes=old;return;}
+    calSync();dockBadge();toast(i<0?'Note added.':'Note saved.');
   },
-  del:function(id){
-    var l=calNotes(),i=l.findIndex(function(x){return x.id===id;});if(i<0)return;var n=l.splice(i,1)[0];
-    toast('Note deleted.');calSend('meNoteDel',{id:id},function(){calNotes().push(n);});
-  },
+  del:function(id){var b=calBox();b.notes=b.notes.filter(function(x){return x.id!==id;});calKeep();calSync();dockBadge();toast('Note deleted.');},
   own:function(){
     var d=S.data,p=d.plan||{},c=d.cards,o=[],e=p.expiry&&!p.forever?pd(p.expiry):null,trial=p.id==='trial1m',go=trial?'Get Pro':'Renew';
     if(e){var w=new Date(e.getFullYear(),e.getMonth(),e.getDate()-7);
@@ -757,7 +787,7 @@ document.addEventListener('click',function(e){
     case 'updCheck':S.upd=Object.assign({},S.upd||{},{state:'checking'});updShow();updAsk('check');break;
     case 'updDownload':S.upd=Object.assign({},S.upd||{},{state:'downloading',progress:-1});updShow();updAsk('download');break;
     case 'setBuddy':setBuddy(t.getAttribute('data-k'));break;
-    case 'signOut':api('meLogout',{session:S.session});store(KEY,null);S.session=null;S.data=null;signIn();break;
+    case 'signOut':post({type:'calendar',days:''});api('meLogout',{session:S.session});store(KEY,null);S.session=null;S.data=null;signIn();break;
   }
 });
 document.addEventListener('error',function(e){var t=e.target;if(t&&t.tagName==='IMG'&&!t.closest('.rback'))t.remove();},true);
@@ -787,7 +817,7 @@ var Demo={
       case 'activate':if(b.do==='redeem'&&b.code==='STR-0000-0000')return {ok:false,error:'That code is not right. Copy it from the email again (it looks like STR-XXXX-XXXX).'};
         if(b.do==='request'&&/^used/.test(b.gmail))return {ok:false,code:'used',error:'This PC already used its free month.'};
         return {ok:true,session:'demo',masked:(b.gmail||'you@gmail.com').replace(/^(.{2}).*(@.*)$/,'$1•••$2')};
-      case 'meAttach':case 'meRead':case 'meLogout':case 'meFeedback':case 'meCardClaim':case 'meNoteSave':case 'meNoteDel':return {ok:true};
+      case 'meAttach':case 'meRead':case 'meLogout':case 'meFeedback':case 'meCardClaim':return {ok:true};
       case 'meAvatar':st.avatar=b.kind;return {ok:true};
       case 'rate':return {ok:true,prices:{pro1m:280,pro3m:550,pro1y:2640},payLink:'https://ipn.eg/S/albaraamohummed/instapay/9yHc5U'};
       case 'order':return {ok:true,order:'ORD-0042',amountEgp:{pro1m:280,pro3m:550,pro1y:2640}[b.plan],payLink:'https://ipn.eg/S/albaraamohummed/instapay/9yHc5U'};
@@ -813,7 +843,6 @@ var Demo={
           history:[{name:'Pro · 3 months',start:start,end:exp,status:'active'},{name:'Pro · 1 month',start:new Date(now-74*864e5).toISOString().slice(0,10),end:start,status:'ended'}],
           notifications:notes,unread:notes.filter(function(n){return !n.read;}).length,
           offer:{title:'1 year of Pro for $48',text:'Save 20% compared to paying monthly.',endsAt:new Date(now+2*864e5+14*36e5+22*6e4).toISOString(),plan:'pro1y'},
-          calendar:[{id:'demonote1',date:Calendar.key(new Date(now+3*864e5)),text:'Submit the retaining wall drawings',color:'#F472B6',remind:true,yearly:false}],
           comingSoon:[{title:'Collection 02 reward cards',text:'5 new cards, collect all for 3 months free'},{title:'New tools',text:'More bar tools for ASD are on the way.'}],
           cards:{collection:'01',name:'Palestine',have:st.cards,total:5,reward:'1 month',next:{ready:st.cards<4,inHours:0},claim:st.claim}};
     }

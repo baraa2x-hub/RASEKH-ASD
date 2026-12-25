@@ -226,7 +226,7 @@ function side(){
    '<form class="cdf" id="cdf"><label for="cdt">'+(e?'Edit your note':'Add a note')+'</label><input id="cdt" maxlength="80" autocomplete="off" placeholder="Submit the beam drawings" value="'+esc(e?e.text:'')+'">'+
    '<div class="cdo"><div class="sw" role="group" aria-label="Colour">'+SWATCH.map(function(c,i){return '<button type="button" data-cal="col" data-c="'+c+'" style="--c:'+c+'" aria-label="'+['Pink','Lavender','Blue','Green','Yellow'][i]+'" aria-pressed="'+((e?e.color:C.col||SWATCH[0])===c)+'"></button>';}).join('')+'</div>'+
    '<button type="button" class="tg" data-cal="tg" id="cdr" aria-pressed="'+(e?!!e.remind:true)+'">'+line('bell',16)+'Remind me</button><button type="button" class="tg" data-cal="tg" id="cdy" aria-pressed="'+!!(e&&e.yearly)+'">'+line('repeat',16)+'Every year</button></div>'+
-   '<div class="cdb">'+(e?'<button type="button" class="ghost" data-cal="cancel">Cancel</button>':'')+'<button class="btn">'+(e?'Save note':'Add note')+'</button></div></form>';
+   '<div class="cdb">'+(e?'<button type="button" class="ghost" data-cal="cancel">Cancel</button>':'')+'<button class="btn">'+(e?'Save note':'Add note')+'</button></div><p class="cdn">Notes are saved on this PC only.</p></form>';
 }
 function up(){
   var l=coming(today(),8);

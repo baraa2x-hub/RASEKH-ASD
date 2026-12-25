@@ -79,3 +79,4 @@
 @media (max-width:760px){.calrow{grid-template-columns:minmax(0,1fr)}.cdl{min-height:0;flex-basis:auto}}
 @media (max-width:480px){.dock{gap:4px}.calin{padding:18px 12px 14px}.calhead h3{font-size:22px}.calhead em{display:none}.calfoot strong{width:44px;font-size:36px}.calstrip .lnk{display:none}}
 .dk .cdot{background:var(--gold)}
+.cdn{font-size:12px;color:var(--mute);text-align:center}
