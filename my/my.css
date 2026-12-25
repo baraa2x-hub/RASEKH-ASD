@@ -451,3 +451,20 @@ h1,h2,h3,p{margin:0}
 @media(max-width:760px){.wg{grid-template-columns:minmax(0,1fr)}.wb.wtop{grid-template-columns:minmax(0,1fr);padding:18px}.wb.wtop b{font-size:25px}.wb.wtop .wa{order:-1;width:200px}}
 @media(max-width:520px){.wb:not(.wtop){grid-template-columns:minmax(0,1fr) 92px}.wh{grid-template-columns:minmax(0,1fr);padding-right:44px}.wh .wa{order:-1;width:130px}.wr{grid-template-columns:minmax(0,1fr);gap:6px}.wr .wt{justify-self:start}.urow{flex-wrap:wrap}.urow span{display:block;margin:0}}
 @media(prefers-reduced-motion:reduce){.wb,.wa,.wnm{transition:none;animation:none}.wb:hover,.wb:hover .wa{transform:none}}
+
+/* ---------- first start: free month or Pro ---------- */
+.chs{display:grid;grid-template-columns:46px minmax(0,1fr) auto;gap:14px;align-items:center;width:100%;text-align:left;padding:16px;margin-top:12px;border-radius:16px;cursor:pointer;background:rgba(255,255,255,.05);border:1.5px solid rgba(255,255,255,.12);transition:transform .18s,border-color .18s,background .18s}
+.chs:hover,.chs:focus-visible{border-color:var(--v1);background:rgba(139,92,246,.18);transform:translateY(-2px)}.chs:hover .arr{transform:translateX(4px)}
+.chs .ci{width:46px;height:46px;border-radius:13px;display:grid;place-items:center;background:rgba(139,92,246,.22);color:var(--lav)}.chs .ci svg{width:23px;height:23px}
+.chs b{display:block;font:600 16px var(--disp)}.chs small{display:block;font-size:12.5px;line-height:1.45;color:var(--ink3);margin-top:3px}
+.si .note .lnk{font-size:12px;padding:4px 0}
+.wpill{display:inline-block;margin-top:10px;padding:4px 10px;border-radius:8px;font-size:11.5px;font-weight:500;color:var(--gold2);background:rgba(245,181,68,.1);border:1px solid rgba(245,181,68,.3)}
+.lockd{width:64px;height:64px;border-radius:20px;margin:0 auto 16px;display:grid;place-items:center;background:rgba(245,181,68,.12);border:1px solid rgba(245,181,68,.35);color:var(--gold2)}.lockd svg{width:30px;height:30px}
+.tband{padding:12px 14px;border-radius:12px;background:rgba(139,92,246,.12);border:1px solid rgba(139,92,246,.35);color:var(--lav2);font-size:13px}
+.steps[hidden]{display:none}
+
+/* reward cards with an end date */
+.cend{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;padding:13px 16px;border-radius:14px;background:rgba(139,92,246,.12);border:1px solid rgba(196,181,253,.3);font-size:13.5px;color:var(--ink3)}
+.cend b{font:700 17px var(--disp);color:var(--lav2)}
+.cend.hot{background:rgba(245,181,68,.1);border-color:rgba(245,181,68,.4)}.cend.hot b{color:var(--gold2)}
+.cend.ok b{color:var(--green)}.cend.off b{color:var(--ink3)}

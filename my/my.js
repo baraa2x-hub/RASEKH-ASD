@@ -1,6 +1,8 @@
 /* My Rasekh: account page for Rasekh Pro users.
    Talks to the Rasekh Apps Script server. Plain JS, no build step.
    URL: ?pc=<ticket from the add-in>  &v=<installed version>  #home|notifications|whatsnew|plan|cards|profile
+   ?first=new|wait  this PC is not activated yet: the page asks "free month or Pro" and the add-in does the activation
+   (messages "activate", docs/my-rasekh-api.md). &g=<masked Gmail> &k=trial go with first=wait (a code is on its way).
    ?demo=1 shows sample data without the server. */
 (function(){
 'use strict';
@@ -13,9 +15,10 @@ var qs=new URLSearchParams(location.search);
 var DEMO=qs.get('demo')==='1';
 var PC=qs.get('pc')||'';
 var INSTALLED=(qs.get('v')||'').replace(/[^0-9.]/g,'');
+var FIRST=qs.get('first')||'',WAITG=(qs.get('g')||'').slice(0,80),WAITK=qs.get('k')==='trial'?'trial':'pro';
 var WV=window.chrome&&window.chrome.webview;
 if(WV) document.documentElement.classList.add('inapp');
-if(PC) history.replaceState(null,'',location.pathname+(DEMO?'?demo=1':'')+(INSTALLED?(DEMO?'&':'?')+'v='+INSTALLED:'')+location.hash);
+if(PC||FIRST) history.replaceState(null,'',location.pathname+(DEMO?'?demo=1':'')+(INSTALLED?(DEMO?'&':'?')+'v='+INSTALLED:'')+location.hash);
 
 var app=document.getElementById('app');
 var S={session:null,data:null,view:'home',versions:null,allVersions:false,rate:null,cards:null,upd:null};
@@ -59,6 +62,7 @@ function badge(){var d=S.data;if(!d)return;post({type:'badge',unread:d.unread||0
 function boot(){
   S.session=load(KEY);
   var h=location.hash.replace('#','');if(h==='updates')h='whatsnew';if(VIEWS.indexOf(h)>=0)S.view=h;
+  if(FIRST&&(WV||DEMO)){if(FIRST==='wait'&&WAITG){SI.kind=WAITK;SI.masked=WAITG;signIn('','code');}else start();return;}
   if(!S.session){signIn();return;}
   app.innerHTML='<div class="center">'+(window.Inf?Inf.html(280):'<div class="spin" role="status" aria-label="Loading"></div>')+'</div>';
   var p=PC?api('meAttach',{session:S.session,pc:PC}):Promise.resolve({ok:true});
@@ -78,6 +82,7 @@ function refresh(first){
       store(KEY,null);S.session=null;signIn(r&&r.code==='signin'?'':(r&&r.error));return;
     }
     S.data=r; badge();
+    if(first&&r.plan.id==='trial1m'&&r.plan.status==='expired'&&S.view==='home'){SI.name=r.user.name;SI.email=r.user.gmail;signIn('','plans',true);return;}
     if(first&&!r.user.avatar){pickFirst();return;}
     render();
   });
@@ -89,23 +94,50 @@ function offline(msg){
 }
 
 /* ---------- sign in ---------- */
-var SI={step:'email',email:'',code:'',left:0,timer:0,masked:''};
-function signIn(msg){
-  SI.step='email';SI.code='';
+var SI={step:'email',kind:'',name:'',email:'',code:'',left:0,timer:0,masked:''};
+/* a PC that is not activated yet: first question = free month or Pro */
+function start(){SI.kind='';SI.masked='';signIn('','choose');}
+function signIn(msg,step,ended){
+  SI.step=step||'email';SI.code='';SI.ended=!!ended;SI.used=false;
   app.innerHTML='<main class="si"><canvas id="smoke" aria-hidden="true"></canvas><div class="veil" aria-hidden="true"></div>'+
-    '<section class="si-card" aria-labelledby="sih"><div class="si-head"><span class="brand"><img src="../rasekh-favicon.svg" alt="">My Rasekh</span><span class="pill">Pro</span></div>'+
+    '<section class="si-card" aria-labelledby="sih"><div class="si-head"><span class="brand"><img src="../rasekh-favicon.svg" alt="">My Rasekh</span></div>'+
     '<div id="sib"></div><ol class="steps" id="sist" aria-label="Sign-in steps"></ol></section></main>';
   smoke(document.getElementById('smoke'));
   siRender(msg);
 }
 function siSteps(){
-  var order=['email','code','in','pick'],idx=order.indexOf(SI.step);
-  document.getElementById('sist').innerHTML=['Gmail','Code',"You're in",'Buddy'].map(function(l,i){
+  var fresh=SI.step==='choose'||SI.kind,order=(fresh?['choose']:[]).concat(['email','code','in','pick']),idx=order.indexOf(SI.step),el=document.getElementById('sist');
+  el.hidden=idx<0;
+  el.innerHTML=(fresh?['Start']:[]).concat(['Gmail','Code',"You're in",'Buddy']).map(function(l,i){
     return '<li class="'+(i===idx?'on':(i<idx?'done':''))+'"'+(i===idx?' aria-current="step"':'')+'><span>'+(i<idx?'✓':(i+1))+'</span>'+l+'</li>';}).join('');
 }
 function siRender(msg){
   var b=document.getElementById('sib');if(!b)return;siSteps();
-  if(SI.step==='email'){
+  if(SI.step==='choose'){
+    b.innerHTML='<div class="si-body"><h1 id="sih">Welcome to Rasekh</h1><p class="sub" style="margin-bottom:20px">How do you want to start?</p>'+
+      '<button class="chs" data-act="siKind" data-k="trial"><span class="ci">'+ico('M20 12v9H4v-9 M2 7h20v5H2z M12 21V7 M12 7H7.5a2.5 2.5 0 1 1 0-5C11 2 12 7 12 7z M12 7h4.5a2.5 2.5 0 1 0 0-5C13 2 12 7 12 7z')+'</span><span><b>Free trial · 1 month</b><small>Every Pro tool for 30 days. No payment, it stops by itself.</small></span><span class="arr" aria-hidden="true">→</span></button>'+
+      '<button class="chs" data-act="siKind" data-k="pro"><span class="ci">'+ico('M7 12a4 4 0 1 0 0 .01 M11 12h10 M18 12v3.5 M21 12v2.5')+'</span><span><b>I bought Pro</b><small>Activate the plan you paid for on this PC.</small></span><span class="arr" aria-hidden="true">→</span></button>'+
+      '<p class="note">Want to buy Pro? <button class="lnk" data-act="siPlans">See the plans</button></p></div>';
+  } else if(SI.step==='email'&&SI.kind){
+    var tr=SI.kind==='trial';
+    b.innerHTML='<form class="si-body" id="fmail" novalidate><button type="button" class="lnk" data-act="siStart" style="margin:-6px 0 8px">← Back</button><h1 id="sih">'+(tr?'Start your free month':'Activate your Pro')+'</h1>'+
+      '<p class="sub">'+(tr?'We email you a code right away. Your 30 days start when you type it.':'Use the Gmail you paid with. We email you a code to activate this PC.')+'</p>'+
+      '<div class="fl" style="margin-bottom:26px"><input id="nm" autocomplete="name" maxlength="60" placeholder=" " value="'+esc(SI.name)+'"><label for="nm">Your name</label></div>'+
+      '<div class="fl"><input id="gm" type="email" inputmode="email" autocomplete="email" placeholder=" " value="'+esc(SI.email)+'" required><label for="gm">Gmail address</label></div>'+
+      '<p class="err" id="merr" role="alert">'+esc(msg||'')+'</p>'+
+      (SI.used?'<button class="btn wide" type="button" style="margin-top:8px" data-act="siPlans">Get Pro <span class="arr" aria-hidden="true">→</span></button><button class="ghost" type="submit" id="msend" style="width:100%;margin-top:10px">Try another Gmail</button>'
+       :'<button class="btn wide" type="submit" id="msend" style="margin-top:8px">'+'Send my code '+'<span class="arr" aria-hidden="true">→</span></button>')+
+      '<p class="note">'+(tr?'One free month for each Gmail and each PC.':'<button type="button" class="lnk" data-act="siKey">I have a license key</button>')+'</p></form>';
+    document.getElementById('fmail').addEventListener('submit',sendCode);
+  } else if(SI.step==='plans'){
+    var en=SI.ended;
+    b.innerHTML='<div class="si-body">'+(en?'<div class="lockd" aria-hidden="true">'+ico('M6 11h12v9H6z M8.5 11V8a3.5 3.5 0 0 1 7 0v3')+'</div>':'<button type="button" class="lnk" data-act="siStart" style="margin:-6px 0 8px">← Back</button>')+
+      '<h1 id="sih"'+(en?' style="text-align:center;font-size:27px"':'')+'>'+(en?'Your free month has ended':'Get Rasekh Pro')+'</h1><p class="sub" style="margin-bottom:18px'+(en?';text-align:center':'')+'">'+(en?'Your drawings and settings are safe. Pick a plan and go on from where you stopped.':'Pick a plan and pay with InstaPay.')+'</p>'+
+      '<div style="display:grid;gap:10px">'+PLANS.map(function(x){return '<button class="plan" data-act="pickPlan" data-plan="'+x.id+'" aria-pressed="'+(pick===x.id)+'"><span>'+x.label+'</span><span><b>$'+x.usd+'</b><small class="egp" data-plan="'+x.id+'"></small></span></button>';}).join('')+'</div>'+
+      '<button class="btn wide" style="margin-top:16px" data-act="order">Get Pro <span class="arr" aria-hidden="true">→</span></button>'+
+      '<p class="note">'+(en?'This PC opens by itself once your payment is checked. <button class="lnk" data-act="siKind" data-k="pro">I have a code</button> · <button class="lnk" data-act="siHome">Open My Rasekh</button>':'After we check the payment we email you. Then choose "I bought Pro" here.')+'</p></div>';
+    loadRate();
+  } else if(SI.step==='email'){
     b.innerHTML='<form class="si-body" id="fmail" novalidate><h1 id="sih">Welcome back</h1>'+
       '<p class="sub">Sign in with the Gmail you used to activate Rasekh. We email you a code, no password needed.</p>'+
       '<div class="fl"><input id="gm" type="email" inputmode="email" autocomplete="email" placeholder=" " value="'+esc(SI.email)+'" required><label for="gm">Gmail address</label></div>'+
@@ -120,12 +152,12 @@ function siRender(msg){
   } else if(SI.step==='code'){
     b.innerHTML='<div class="si-body">'+envelope()+
       '<h1 id="sih" style="margin-top:6px;text-align:center;font-size:28px">Check your Gmail</h1>'+
-      '<p style="margin-top:4px;text-align:center;font-size:13px;color:var(--ink3)">We sent your sign-in code to</p>'+
-      '<p style="margin:2px 0 18px;text-align:center;font-weight:600;overflow-wrap:anywhere">'+esc(SI.masked||SI.email)+'</p>'+
-      '<label for="cd" style="display:block;font-size:12px;color:var(--ink3);margin-bottom:8px">Sign-in code</label>'+
+      '<p style="margin-top:4px;text-align:center;font-size:13px;color:var(--ink3)">'+(SI.kind==='pro'?'Your code will be sent to':'We sent your code to')+'</p>'+
+      '<p style="margin:2px 0 18px;text-align:center;font-weight:600;overflow-wrap:anywhere">'+esc(SI.masked||SI.email)+(SI.kind==='pro'?'<br><span class="wpill">Arrives once your plan is approved</span>':'')+'</p>'+
+      '<label for="cd" style="display:block;font-size:12px;color:var(--ink3);margin-bottom:8px">'+(SI.kind?'Your code':'Sign-in code')+'</label>'+
       '<input id="cd" class="code" value="'+esc(SI.code)+'" placeholder="STR-XXXX-XXXX" autocomplete="one-time-code" spellcheck="false" autocapitalize="characters" maxlength="13">'+
       '<p class="err" id="cerr" role="alert" style="text-align:center;color:var(--mute)">Not there? Check Spam and press "Not spam".</p>'+
-      '<button class="btn wide" style="margin-top:4px;height:48px" id="cgo">Sign in <span class="arr" aria-hidden="true">→</span></button>'+
+      '<button class="btn wide" style="margin-top:4px;height:48px" id="cgo">'+(SI.kind==='trial'?'Start my 30 days':SI.kind?'Activate':'Sign in')+' <span class="arr" aria-hidden="true">→</span></button>'+
       '<div class="links"><button type="button" data-act="siBack">Change Gmail</button><button type="button" class="rs" id="rs" data-act="resend"></button></div></div>';
     var cd=document.getElementById('cd');
     cd.addEventListener('input',function(){var v=fmtCode(cd.value);cd.value=v;SI.code=v;cd.classList.remove('bad');cd.classList.toggle('ok',v.length===13);if(v.length===13)verify();});
@@ -136,7 +168,7 @@ function siRender(msg){
     var d=S.data,pl=d&&d.plan;
     b.innerHTML='<div class="si-body" style="min-height:300px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center">'+
       '<div class="check" aria-hidden="true"><svg viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>'+
-      '<h1 id="sih" style="margin:24px 0 6px">You\'re in</h1><p style="color:var(--ink3)">Welcome back, '+esc(first(d&&d.user.name))+'.'+(pl?' '+planLine(pl):'')+'</p>'+
+      '<h1 id="sih" style="margin:24px 0 6px">You\'re in</h1><p style="color:var(--ink3)">'+(SI.kind==='trial'?'Welcome, '+esc(first(d&&d.user.name))+'. Every Pro tool is open'+(pl?' until '+esc(fdate(pl.expiry)):'')+'.':(SI.kind?'Welcome, ':'Welcome back, ')+esc(first(d&&d.user.name))+'.'+(pl?' '+planLine(pl):''))+'</p>'+
       '<button class="btn" style="margin-top:26px;height:48px" data-act="siNext">'+(d&&d.user.avatar?'Open My Rasekh':'Pick your buddy')+' <span class="arr" aria-hidden="true">→</span></button></div>';
   } else if(SI.step==='pick'){
     b.innerHTML='<div class="si-body"><h1 id="sih" style="font-size:26px">Pick your buddy</h1>'+
@@ -153,27 +185,49 @@ function envelope(){
   '<div style="position:absolute;left:8px;top:28px;width:72px;height:32px;transform-origin:top;background:rgba(139,92,246,.45);clip-path:polygon(0 0,100% 0,50% 100%);transform:rotateX(180deg);animation:flap .6s cubic-bezier(.22,1,.36,1)"></div></div>';
 }
 function fmtCode(v){var r=v.toUpperCase().replace(/[^A-Z0-9]/g,'');if(r.indexOf('STR')===0)r=r.slice(3);r=r.slice(0,8);if(!r.length)return '';var o='STR-'+r.slice(0,4);if(r.length>4)o+='-'+r.slice(4);return o;}
+var GMAIL=/^[^\s@]+@(gmail|googlemail)\.com$/;
 function sendCode(e){
   if(e)e.preventDefault();
   var g=document.getElementById('gm'),em=(g?g.value:SI.email).trim().toLowerCase(),err=document.getElementById('merr');
-  if(!/^[^\s@]+@(gmail|googlemail)\.com$/.test(em)){if(err)err.textContent='Type the Gmail address you used with Rasekh (name@gmail.com).';if(g)g.focus();return;}
+  if(SI.kind){var nm=document.getElementById('nm');SI.name=nm?nm.value.trim():SI.name;if(!SI.name){err.textContent='Type your name.';nm.focus();return;}
+  }
+  if(!GMAIL.test(em)){if(err)err.textContent='Type the Gmail address you used with Rasekh (name@gmail.com).';if(g)g.focus();return;}
   SI.email=em;var bt=document.getElementById('msend');if(bt){bt.disabled=true;bt.firstChild.textContent='Sending… ';}
-  api('meStart',{gmail:em,pc:PC||undefined}).then(function(r){
+  (SI.kind?activate({do:'request',kind:SI.kind==='trial'?'trial':'',name:SI.name,gmail:em}):api('meStart',{gmail:em,pc:PC||undefined})).then(function(r){
+    if(!r.ok&&r.code==='used'){SI.used=true;siRender(r.error);return;}
     if(!r.ok){if(bt){bt.disabled=false;bt.firstChild.textContent='Send my code ';}if(err)err.textContent=r.error;return;}
     SI.masked=r.masked||em;SI.step='code';SI.code='';startResend();siRender();
   });
 }
 function startResend(){clearInterval(SI.timer);SI.left=30;SI.timer=setInterval(function(){SI.left--;if(SI.left<=0){SI.left=0;clearInterval(SI.timer);}resendTick();},1000);}
 function resendTick(){var b=document.getElementById('rs');if(!b)return;b.disabled=SI.left>0;b.textContent=SI.left>0?'Resend in '+SI.left+'s':'Resend code';}
+/* activation runs in the add-in: it knows this PC, checks the key and saves it. One question at a time, answered by its number. */
+var ACT={n:0,wait:{}};
+function activate(o){
+  if(DEMO)return Demo.call('activate',o);
+  return new Promise(function(res){
+    var id=String(++ACT.n),t=setTimeout(function(){done({ok:false,error:'Rasekh did not answer. Check your internet and try again.'});},90000);
+    function done(r){clearTimeout(t);delete ACT.wait[id];res(r);}
+    ACT.wait[id]=done;post(Object.assign({type:'activate',id:id},o));
+  });
+}
+function resend(){
+  var m=document.getElementById('cerr');
+  (SI.kind?activate({do:'resend'}):api('meStart',{gmail:SI.email,pc:PC||undefined})).then(function(r){
+    if(!r.ok){m.style.color='var(--red)';m.textContent=r.error;return;}
+    m.style.color='var(--mute)';m.textContent=SI.kind==='pro'&&!r.resent?'Asked again. The code comes once your plan is approved.':'New code sent. Check Spam too.';startResend();resendTick();});
+}
 var verifying=false;
 function verify(){
   var cd=document.getElementById('cd'),m=document.getElementById('cerr');if(!cd||verifying)return;
   if(SI.code.length!==13){cd.classList.remove('bad');void cd.offsetWidth;cd.classList.add('bad');m.style.color='var(--red)';m.textContent='Type the full code: STR-XXXX-XXXX';return;}
   verifying=true;m.style.color='var(--mute)';m.textContent='Checking…';
-  api('meVerify',{gmail:SI.email,code:SI.code,pc:PC||undefined}).then(function(r){
+  (SI.kind?activate({do:'redeem',code:SI.code}):api('meVerify',{gmail:SI.email,code:SI.code,pc:PC||undefined})).then(function(r){
     verifying=false;
     if(!r.ok){cd.classList.remove('ok','bad');void cd.offsetWidth;cd.classList.add('bad');m.style.color='var(--red)';m.textContent=r.error;cd.select();return;}
-    clearInterval(SI.timer);S.session=r.session;store(KEY,r.session);
+    clearInterval(SI.timer);FIRST='';
+    if(!r.session){SI.kind='';signIn('Rasekh is activated on this PC. Sign in once to open your page.');return;}
+    S.session=r.session;store(KEY,r.session);
     api('meData',{session:S.session}).then(function(d){if(d.ok){S.data=d;badge();}SI.step='in';siRender();});
   });
 }
@@ -213,6 +267,7 @@ function render(){
   dockMagnify();
   if(v==='plan')startPrint();
   if(v==='home')mountFeedback();
+  if(v==='notifications')loadPics();
   if(v==='whatsnew'||v==='home')loadVersions();
   if(v==='cards')loadCards();
   startCountdown();
@@ -244,11 +299,12 @@ function homeView(){
   '<div class="hello"><p class="g">'+greet+'</p><h1>'+esc(first(u.name))+'</h1>'+
   '<p class="mail">'+esc(u.gmail)+' · <button class="lnk" data-act="go" data-v="profile">Change buddy</button></p>'+
   '<div class="stats">'+
-   '<button class="stat tile" data-act="go" data-v="plan"><b>'+(p.forever?'∞':(p.status==='expired'?'0':esc(p.daysLeft)))+'</b><span>'+(p.forever?'forever':'days left')+'</span></button>'+
-   '<button class="stat tile" data-act="go" data-v="cards"><b>'+(c?esc(c.have)+'/'+esc(c.total):'–')+'</b><span>cards</span></button>'+
+   '<button class="stat tile" data-act="go" data-v="plan"><b>'+(p.forever?'∞':(p.status==='expired'?'0':esc(p.daysLeft)))+'</b><span>'+(p.forever?'forever':p.id==='trial1m'?'free days left':'days left')+'</span></button>'+
+   '<button class="stat tile" data-act="go" data-v="cards"><b>'+(c?esc(c.have)+'/'+esc(c.total):'–')+'</b><span>'+(c&&c.until&&!c.ended&&c.have<c.total?'cards · until '+esc(fdate(c.until).slice(0,6)):'cards')+'</span></button>'+
    '<button class="stat tile" data-act="go" data-v="whatsnew"><b id="verstat">'+esc(INSTALLED||'…')+'</b><span>'+(INSTALLED?'installed':'latest')+'</span></button>'+
   '</div></div></section>'+
-  (p.status==='expired'?'<p class="warn">Your plan has ended. <button class="lnk" data-act="go" data-v="plan">Renew it</button> to get Pro tools and updates back.</p>':p.status==='blocked'?'<p class="warn">Access is paused. Contact ENG/ AL-BARAA MOHUMMED.</p>':'')+
+  (p.id==='trial1m'&&p.status==='active'?'<p class="'+(p.daysLeft<=7?'warn':'tband')+'">'+(p.daysLeft<=7?'Your free month ends in '+esc(p.daysLeft)+' days. ':'You are on the free trial until '+esc(fdate(p.expiry))+'. ')+'<button class="lnk" data-act="go" data-v="plan">Get Pro</button> any time: the free days you have left are added to your plan.</p>':'')+
+  (p.status==='expired'&&p.id==='trial1m'?'<p class="warn">Your free month has ended. <button class="lnk" data-act="go" data-v="plan">Get Pro</button> to open the Pro tools again.</p>':p.status==='expired'?'<p class="warn">Your plan has ended. <button class="lnk" data-act="go" data-v="plan">Renew it</button> to get Pro tools and updates back.</p>':p.status==='blocked'?'<p class="warn">Access is paused. Contact ENG/ AL-BARAA MOHUMMED.</p>':'')+
   '<section class="sec"><div class="shead"><h2>Notifications</h2><button class="lnk" data-act="go" data-v="notifications">See all <span aria-hidden="true">→</span></button></div>'+
   (notes.length?'<div class="nrow">'+notes.map(function(n,i){var t=TINTS[i%4];return '<button class="ncard tile'+(n.read?'':' unread')+'" data-act="openNote" data-id="'+esc(n.id)+'"><span class="bar" style="background:'+t[1]+'"></span><h3>'+esc(n.title)+'</h3><small>'+esc(ago(n.date))+(n.read?'':' · new')+'</small></button>';}).join('')+'</div>'
    :'<p class="empty">No notifications yet. News from Rasekh shows up here.</p>')+'</section>'+
@@ -295,14 +351,18 @@ function notifView(){
   var list=S.data.notifications||[];
   return '<section class="sec"><button class="lnk" data-act="go" data-v="home" style="align-self:flex-start">← Home</button><div class="sech"><h2>Notifications</h2>'+
    (S.data.unread>0?'<button class="outline" data-act="readAll">Mark all as read</button>':'')+'</div>'+
-   (list.length?list.map(function(n,i){var t=TINTS[i%4],l=safeUrl(n.link),im=safeUrl(n.image);
+   (list.length?list.map(function(n,i){var t=TINTS[i%4],l=safeUrl(n.link),im=safeUrl(n.image)||(/^img:[0-9a-f]{24}$/.test(n.image||'')?n.image:'');
      return '<article class="nitem'+(n.read?'':' unread')+'" id="n-'+esc(n.id)+'" data-act="readOne" data-id="'+esc(n.id)+'"><span class="ic" style="background:'+t[0]+';color:'+t[1]+'">'+'<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+ICON.msg+'"/></svg></span>'+
       '<div class="tx"><time datetime="'+esc(n.date)+'">'+esc(ago(n.date))+'</time><h3>'+esc(n.title)+'</h3><p>'+esc(n.text)+'</p>'+
-      (im?'<img src="'+esc(im)+'" alt="" loading="lazy" referrerpolicy="no-referrer">':'')+
+      (im?(im.indexOf('img:')?'<img src="'+esc(im)+'" alt="" loading="lazy" referrerpolicy="no-referrer">':PICS[im]?'<img src="'+PICS[im]+'" alt="">':'<span data-pic="'+esc(im)+'"></span>'):'')+
       (l?'<a href="'+esc(l)+'" target="_blank" rel="noopener">Open link <span aria-hidden="true">→</span></a>':'')+'</div>'+
       (n.read?'':'<span class="udot" aria-label="Unread"></span>')+'</article>';}).join('')
    :'<p class="empty">No notifications yet. News from Rasekh shows up here.</p>')+'</section>';
 }
+/* a picture the owner uploaded: kept on the server, asked for once when the list is open */
+var PICS={};
+function loadPics(){[].forEach.call(document.querySelectorAll('[data-pic]'),function(x){var k=x.getAttribute('data-pic');
+  api('meImage',{session:S.session,id:k.slice(4)}).then(function(r){if(!r.ok||!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(r.image||''))return;PICS[k]=r.image;if(!document.body.contains(x))return;var i=new Image();i.alt='';i.src=r.image;x.replaceWith(i);});});}
 function markRead(ids){
   var d=S.data,ch=false;(d.notifications||[]).forEach(function(n){if(!n.read&&(ids===true||ids.indexOf(n.id)>=0)){n.read=true;ch=true;}});
   if(!ch)return;d.unread=(d.notifications||[]).filter(function(n){return !n.read;}).length;badge();
@@ -398,19 +458,19 @@ function planView(){
      '<button class="gold" data-act="order" data-plan="'+esc(o.plan||'pro1y')+'">Get the offer <span aria-hidden="true">→</span></button></div>';
   }
   h+='<div class="prow"><div class="printer"><div class="phead"><span><i class="led" id="led"></i>RASEKH PRINTER</span><button data-act="reprint">Print again</button></div><div class="slot"></div>'+
-   '<div class="paperw"><div class="roll" id="roll"><div class="rcpt"><p class="h">RASEKH · PRO</p><p class="s">receipt for '+esc(u.name)+'</p>'+
+   '<div class="paperw"><div class="roll" id="roll"><div class="rcpt"><p class="h">RASEKH · '+(p.id==='trial1m'?'FREE TRIAL':'PRO')+'</p><p class="s">receipt for '+esc(u.name)+'</p>'+
    '<dl>'+(p.receiptNo?'<dt>NO.</dt><dd>'+esc(p.receiptNo)+'</dd>':'')+'<dt>PLAN</dt><dd>'+esc(p.name||'Pro')+'</dd><dt>GMAIL</dt><dd class="gm">'+esc(u.gmail)+'</dd><dt>START</dt><dd>'+esc(fdate(p.start)||'–')+'</dd>'+
    '<dt>EXPIRES</dt><dd>'+(p.forever?'Never':esc(fdate(p.expiry)||'–'))+'</dd><dt>DAYS LEFT</dt><dd class="dl">'+(p.forever?'∞':esc(p.daysLeft==null?'–':p.daysLeft)+(p.totalDays?' / '+esc(p.totalDays):''))+'</dd></dl>'+
    '<div class="pb"><i style="width:'+pct+'%"></i></div>'+barcode(p.barcode||'')+'<p class="bc">'+esc(cleanBar(p.barcode||''))+'</p>'+
    (p.status==='active'||p.status==='forever'||p.forever?'<div style="text-align:center"><span class="stampx">APPROVED</span></div>':'')+
    '</div><div class="zig"></div></div></div></div>'+
-   '<div class="box renew"><h3>'+(p.forever?'Your plan never expires':'Renew your plan')+'</h3><p>Pick a plan. You pay with InstaPay, then the new code comes to your Gmail.</p>'+
+   '<div class="box renew"><h3>'+(p.forever?'Your plan never expires':p.id==='trial1m'?'Get Pro':'Renew your plan')+'</h3><p>'+(p.id==='trial1m'?'Pick a plan and pay with InstaPay. This PC becomes Pro by itself, and the free days you have left are added.':'Pick a plan. You pay with InstaPay, then the new code comes to your Gmail.')+'</p>'+
    PLANS.map(function(x){return '<button class="plan" data-act="pickPlan" data-plan="'+x.id+'" aria-pressed="'+(pick===x.id)+'"><span>'+x.label+'</span><span><b>$'+x.usd+'</b><small class="egp" data-plan="'+x.id+'"></small></span></button>';}).join('')+
    '<!-- From Uiverse.io by Admin12121 - https://uiverse.io/Admin12121/plastic-goose-38 | MIT License, Copyright (c) Admin12121 (Admin12121) -->'+
    '<button class="ip-pay" data-act="order" aria-label="Pay with InstaPay"><span class="ip-left"><span class="ip-card"><span class="ip-card-line"></span><span class="ip-buttons"></span></span><span class="ip-post"><span class="ip-post-line"></span><span class="ip-screen"><span class="ip-dollar">EGP</span></span><span class="ip-numbers"></span><span class="ip-numbers2"></span></span></span>'+
    '<span class="ip-right"><span class="ip-new">Pay with InstaPay</span><svg viewBox="0 0 24 24" class="ip-arrow" aria-hidden="true" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7 M8 7h9v9"/></svg></span></button>'+
    '</div></div>';
-  h+='<div class="prow"><div class="box" style="flex:2 1 340px"><h3>Included in your plan</h3><div class="chips">'+(p.tools||[]).concat(['Auto-updates','Reward cards']).map(function(t){return '<span>'+esc(t)+'</span>';}).join('')+'</div></div>'+
+  h+='<div class="prow"><div class="box" style="flex:2 1 340px"><h3>Included in your plan</h3><div class="chips">'+(p.tools||[]).concat(p.id==='trial1m'?['Auto-updates']:['Auto-updates','Reward cards']).map(function(t){return '<span>'+esc(t)+'</span>';}).join('')+'</div></div>'+
    '<div class="box" style="flex:1 1 260px;gap:10px"><h3>Plan history</h3>'+((d.history||[]).length?d.history.map(function(x){var col=x.status==='active'?'var(--green)':'var(--mute)';return '<div class="hist"><span><b>'+esc(x.name)+'</b><small>'+esc(fdate(x.start))+(x.end?' – '+esc(fdate(x.end)):'')+'</small></span><span style="color:'+col+';font-weight:600">'+esc(cap(x.status))+'</span></div>';}).join(''):'<p>Your plans show here.</p>')+'</div></div>';
   h+='</section>';
   loadRate();
@@ -453,9 +513,10 @@ function orderOpen(plan){
 }
 function orderRender(msg){
   var m=document.getElementById('modal');if(!m){m=document.createElement('div');m.id='modal';m.className='modal';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.setAttribute('aria-labelledby','mh');document.body.appendChild(m);}
-  var pl=PLANS.filter(function(x){return x.id===ORD.plan;})[0]||PLANS[1],u=S.data.user,h='<div class="mcard"><button class="lnk x" data-act="orderClose" aria-label="Close">'+'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="'+ICON.x+'"/></svg></button>';
+  var pl=PLANS.filter(function(x){return x.id===ORD.plan;})[0]||PLANS[1],u=buyer(),h='<div class="mcard"><button class="lnk x" data-act="orderClose" aria-label="Close">'+'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="'+ICON.x+'"/></svg></button>';
   if(ORD.step==='confirm'){
-    h+='<h3 id="mh">Renew: Pro · '+esc(pl.label)+'</h3><p style="color:var(--ink3);font-size:13px">For '+esc(u.name)+' · '+esc(u.gmail)+'</p>'+
+    h+='<h3 id="mh">Rasekh Pro · '+esc(pl.label)+'</h3>'+(S.data?'<p style="color:var(--ink3);font-size:13px">For '+esc(u.name)+' · '+esc(u.gmail)+'</p>':
+       '<label for="onm" style="display:block;font-size:12px;color:var(--mute);margin-top:12px">Your name</label><input id="onm" class="inp" autocomplete="name" maxlength="60" value="'+esc(u.name)+'"><label for="ogm" style="display:block;font-size:12px;color:var(--mute)">Your Gmail</label><input id="ogm" class="inp" type="email" autocomplete="email" value="'+esc(u.gmail)+'">')+
      '<p class="amt">$'+pl.usd+(S.rate&&S.rate.prices&&S.rate.prices[pl.id]?'<small>≈ '+S.rate.prices[pl.id].toLocaleString('en-US')+' EGP today</small>':'')+'</p>'+
      '<p style="color:var(--red);font-size:12px;min-height:16px" role="alert">'+esc(msg||'')+'</p>'+
      '<button class="btn" data-act="orderMake">Continue to InstaPay <span class="arr" aria-hidden="true">→</span></button>';
@@ -470,32 +531,36 @@ function orderRender(msg){
      '<button class="btn" data-act="orderPaid">I paid, send it</button>';
   } else {
     h+='<div style="text-align:center;padding:10px 0"><div class="check" style="margin:0 auto" aria-hidden="true"><svg viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>'+
-     '<h3 id="mh" style="margin-top:18px">Thanks, we got it</h3><p style="color:var(--ink3);font-size:13px;margin-top:6px">We check the payment, then your new code comes to '+esc(u.gmail)+'. Check Spam too.</p>'+
+     '<h3 id="mh" style="margin-top:18px">Thanks, we got it</h3><p style="color:var(--ink3);font-size:13px;margin-top:6px">We check the payment, '+(S.data&&S.data.plan.id==='trial1m'?'then this PC becomes Pro by itself. We email '+esc(u.gmail)+' too.':S.data?'then your new code comes to '+esc(u.gmail)+'. Check Spam too.':'then we email '+esc(u.gmail)+'. After that choose "I bought Pro" here.')+'</p>'+
      '<button class="btn" style="margin-top:18px" data-act="orderClose">Done</button></div>';
   }
   m.innerHTML=h+'</div>';
   var f=m.querySelector('.btn,.inp');if(f)f.focus();
 }
 function orderMake(b){
-  b.disabled=true;var u=S.data.user;
+  if(!S.data){SI.name=document.getElementById('onm').value.trim();SI.email=document.getElementById('ogm').value.trim().toLowerCase();
+    if(!SI.name){orderRender('Type your name.');return;}if(!GMAIL.test(SI.email)){orderRender('Type your Gmail address (name@gmail.com).');return;}}
+  b.disabled=true;var u=buyer();
   api('order',{name:u.name,gmail:u.gmail,plan:ORD.plan}).then(function(r){b.disabled=false;if(!r.ok){orderRender(r.error);return;}ORD.r=r;ORD.step='pay';orderRender();});
 }
+function buyer(){return S.data?S.data.user:{name:SI.name,gmail:SI.email};}
 function orderPaid(b){
   var v=(document.getElementById('ref').value||'').replace(/\s+/g,'');
   if(!/^\d{6,20}$/.test(v)){orderRender('Type the Reference number from the receipt (6 to 20 digits).');document.getElementById('ref').value=v;return;}
   b.disabled=true;
-  api('orderPaid',{order:ORD.r.order,gmail:S.data.user.gmail,reference:v}).then(function(r){b.disabled=false;if(!r.ok){orderRender(r.error);return;}ORD.step='done';orderRender();});
+  api('orderPaid',{order:ORD.r.order,gmail:buyer().gmail,reference:v}).then(function(r){b.disabled=false;if(!r.ok){orderRender(r.error);return;}ORD.step='done';orderRender();});
 }
 function orderClose(){var m=document.getElementById('modal');if(m)m.remove();ORD=null;}
 
 /* ---------- cards ---------- */
 function cardsView(){
   var c=S.data.cards;
-  if(!c)return '<section class="sec"><button class="lnk" data-act="go" data-v="home" style="align-self:flex-start">← Home</button><h2>My cards</h2><p class="empty">Reward cards are part of Pro. They show up here.</p></section>';
+  if(!c)return '<section class="sec"><button class="lnk" data-act="go" data-v="home" style="align-self:flex-start">← Home</button><h2>My cards</h2><p class="empty">Reward cards come with a paid Pro plan. They show up here.</p></section>';
   var pct=c.total?Math.round(100*c.have/c.total):0,left=Math.max(0,c.total-c.have);
   return '<section class="sec" style="gap:14px"><button class="lnk" data-act="go" data-v="home" style="align-self:flex-start">← Home</button><h2>My cards</h2>'+
    '<p style="font-size:13px;color:var(--ink3)">Collection '+esc(c.collection||'01')+(c.name?' · '+esc(c.name):'')+' · '+esc(c.have)+' of '+esc(c.total)+' found.</p>'+
    (S.data.user.pc?'':'<p class="warn">Open My Rasekh from your name in the ASD ribbon to collect new cards. Here you can look at your album.</p>')+
+   untilHtml(c)+
    '<div class="album" id="album">'+albumHtml()+'</div>'+
    '<div class="reward"><p class="k">REWARD</p><h3>Collect '+esc(c.total)+' cards,<br>get <span class="shine">'+esc(c.reward||'1 month')+'</span> free.</h3>'+
    '<div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap"><div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="'+esc(c.total)+'" aria-valuenow="'+esc(c.have)+'"><i style="width:'+pct+'%"></i></div>'+
@@ -503,11 +568,21 @@ function cardsView(){
    claimHtml(c)+'</div>'+
    '<div class="next02">Collection 02 is coming soon. Collect its 5 cards and get <strong>3 months free</strong>.</div></section>';
 }
+/* the last day of a collection (server: until, ended, canFinish); nothing when it has no end */
+function untilHtml(c){
+  if(!c.until||c.claim==='approved'||c.claim==='waiting')return '';
+  var full=c.have>=c.total,left=Math.round((Date.parse(c.until)-Date.parse(new Date().toISOString().slice(0,10)))/864e5),day=fdate(c.until);
+  if(full)return c.claim==='none'?'<div class="cend ok"><b>Complete in time</b><span>Your free '+esc(c.reward||'month')+' is safe. Claim it below.</span></div>':'';
+  if(c.ended)return '<div class="cend off"><b>This collection has ended</b><span>It closed on '+esc(day)+'. The cards you found stay in your album.</span></div>';
+  return '<div class="cend'+(left<=7?' hot':'')+'"><b>'+(left?esc(left)+(left===1?' day':' days')+' left':'Last day today')+'</b><span>'+
+    (c.canFinish===false?'Open until '+esc(day)+'. There is not enough time left to find every card.':'Collect every card by '+esc(day)+' to get your free '+esc(c.reward||'month')+'.')+'</span></div>';
+}
 function claimHtml(c){
   if(c.claim==='approved')return '<p style="font-size:13px;color:var(--green)">Your free month is approved. Enjoy!</p>';
   if(c.claim==='waiting')return '<p style="font-size:13px;color:var(--ink3)">Your claim is waiting for approval. You get an email when it is done.</p>';
   if(c.claim==='rejected')return '<p style="font-size:13px;color:var(--red)">Your claim was not approved. Contact Rasekh if this is a mistake.</p>';
   if((S.cards?S.cards.canClaim:c.have>=c.total)&&S.data.user.pc)return '<button class="gold" style="align-self:flex-start" data-act="claim">Claim my free '+esc(c.reward||'month')+'</button>';
+  if(c.ended)return '<p style="font-size:13px;color:var(--ink3)">This reward closed with the collection. The next collection starts soon.</p>';
   var n=c.next;return '<p style="font-size:13px;color:var(--ink3)">'+(n&&n.ready?'A new card is waiting for you above.':'A new card can show up every 2 days. Keep working and watch for it.')+'</p>';
 }
 function cardImg(k){k=String(k||'');return /^c\d\d\/\d\d$/.test(k)?'cards/'+k+'.jpg':'';}
@@ -537,7 +612,7 @@ function loadCards(){
 }
 function takeAlbum(r){
   S.cards=r;var c=S.data.cards||(S.data.cards={});
-  c.have=r.have;c.total=r.total;c.next=r.next;c.claim=r.claim;
+  c.have=r.have;c.total=r.total;c.next=r.next;c.claim=r.claim;c.until=r.until||'';c.ended=!!r.ended;c.canFinish=r.canFinish;
   if(r.collection){c.collection=r.collection.number||c.collection;c.name=r.collection.name||c.name;c.reward=r.collection.reward||c.reward;}
 }
 /* tilt + foil + glare, same numbers as the add-in window */
@@ -610,8 +685,13 @@ document.addEventListener('click',function(e){
     case 'go':go(t.getAttribute('data-v'));break;
     case 'retry':boot();break;
     case 'close':post({type:'close'});break;
-    case 'siBack':clearInterval(SI.timer);SI.step='email';siRender();break;
-    case 'resend':if(SI.left===0){api('meStart',{gmail:SI.email,pc:PC||undefined}).then(function(r){var m=document.getElementById('cerr');if(!r.ok){m.style.color='var(--red)';m.textContent=r.error;return;}m.style.color='var(--mute)';m.textContent='New code sent. Check Spam too.';startResend();resendTick();});}break;
+    case 'siStart':start();break;
+    case 'siKind':SI.kind=t.getAttribute('data-k');SI.used=false;SI.ended=false;SI.step='email';siRender();break;
+    case 'siPlans':SI.step='plans';SI.ended=false;siRender();break;
+    case 'siHome':render();break;
+    case 'siBack':clearInterval(SI.timer);SI.masked='';SI.step='email';siRender();break;
+    case 'resend':if(SI.left===0)resend();break;
+    case 'siKey':post({type:'activate',id:'0',do:'key'});break;
     case 'siNext':if(S.data&&S.data.user.avatar){render();}else{SI.step='pick';SI.buddy=null;siRender();}break;
     case 'siBuddy':SI.buddy=t.getAttribute('data-k');[].forEach.call(document.querySelectorAll('.bgrid .bpick'),function(x){x.setAttribute('aria-pressed',x===t);});document.querySelector('[data-act="siDone"]').disabled=false;break;
     case 'siDone':
@@ -648,6 +728,7 @@ document.addEventListener('click',function(e){
 document.addEventListener('error',function(e){var t=e.target;if(t&&t.tagName==='IMG'&&!t.closest('.rback'))t.remove();},true);
 if(WV)WV.addEventListener('message',function(e){var m=e.data;if(typeof m==='string'){try{m=JSON.parse(m);}catch(x){return;}}if(!m)return;
   if(m.type==='go'){var sec=m.section==='updates'?'whatsnew':m.section;if(S.data)go(sec);else if(VIEWS.indexOf(sec)>=0)S.view=sec;}
+  else if(m.type==='activate'){var w=ACT.wait[m.id];if(w)w(m);}
   else if(m.type==='whatsnew'&&m.data){S.wnArts=m.arts||[];S.wnIcons=m.icons;if(m.installed)INSTALLED=String(m.installed).replace(/[^0-9.]/g,'');wnSet(m.data);wnShow();}
   else if(m.type==='update'){S.upd=m;if(m.installed&&!INSTALLED)INSTALLED=String(m.installed).replace(/[^0-9.]/g,'');updShow();}});
 if(WV)updAsk('get');
@@ -668,6 +749,9 @@ var Demo={
     switch(a){
       case 'meStart':return {ok:true,sent:true,masked:b.gmail.replace(/^(.{2}).*(@.*)$/,'$1•••$2')};
       case 'meVerify':return b.code==='STR-0000-0000'?{ok:false,error:"That code didn't work. Check it and try again."}:{ok:true,session:'demo'};
+      case 'activate':if(b.do==='redeem'&&b.code==='STR-0000-0000')return {ok:false,error:'That code is not right. Copy it from the email again (it looks like STR-XXXX-XXXX).'};
+        if(b.do==='request'&&/^used/.test(b.gmail))return {ok:false,code:'used',error:'This PC already used its free month.'};
+        return {ok:true,session:'demo',masked:(b.gmail||'you@gmail.com').replace(/^(.{2}).*(@.*)$/,'$1•••$2')};
       case 'meAttach':case 'meRead':case 'meLogout':case 'meFeedback':case 'meCardClaim':return {ok:true};
       case 'meAvatar':st.avatar=b.kind;return {ok:true};
       case 'rate':return {ok:true,prices:{pro1m:280,pro3m:550,pro1y:2640},payLink:'https://ipn.eg/S/albaraamohummed/instapay/9yHc5U'};
@@ -694,7 +778,7 @@ var Demo={
           history:[{name:'Pro · 3 months',start:start,end:exp,status:'active'},{name:'Pro · 1 month',start:new Date(now-74*864e5).toISOString().slice(0,10),end:start,status:'ended'}],
           notifications:notes,unread:notes.filter(function(n){return !n.read;}).length,
           offer:{title:'1 year of Pro for $48',text:'Save 20% compared to paying monthly.',endsAt:new Date(now+2*864e5+14*36e5+22*6e4).toISOString(),plan:'pro1y'},
-          comingSoon:[{title:'Collection 02 reward cards',text:'5 new cards, collect all for 3 months free'},{title:'Free trial month',text:'Try every Pro tool free for a month.'}],
+          comingSoon:[{title:'Collection 02 reward cards',text:'5 new cards, collect all for 3 months free'},{title:'New tools',text:'More bar tools for ASD are on the way.'}],
           cards:{collection:'01',name:'Palestine',have:st.cards,total:5,reward:'1 month',next:{ready:st.cards<4,inHours:0},claim:st.claim}};
     }
     return {ok:false,error:'Unknown action'};
