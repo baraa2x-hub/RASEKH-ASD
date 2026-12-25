@@ -31,7 +31,7 @@ function safeUrl(u){u=String(u||'').trim();return /^https:\/\//i.test(u)?u:'';}
 var MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 function pd(s){if(!s)return null;var d=new Date(/^\d{4}-\d\d-\d\d$/.test(s)?s+'T00:00:00':s);return isNaN(d)?null:d;}
 function fdate(s){var d=pd(s);return d?(('0'+d.getDate()).slice(-2)+' '+MON[d.getMonth()]+' '+d.getFullYear()):'';}
-function ago(s){var d=pd(s);if(!d)return '';var m=(Date.now()-d)/6e4;if(m<60)return Math.max(1,Math.round(m))+' min ago';var h=m/60;if(h<24)return Math.round(h)+(Math.round(h)===1?' hour ago':' hours ago');var dd=Math.floor(h/24);if(dd===1)return 'Yesterday';if(dd<7)return dd+' days ago';if(dd<14)return 'Last week';return fdate(s);}
+function ago(s){var d=pd(s);if(!d)return '';var m=(Date.now()-d)/6e4;if(m<1440&&/T00:00:00$/.test(s))return 'Today'; /* a calendar note has a day, no hour */if(m<60)return Math.max(1,Math.round(m))+' min ago';var h=m/60;if(h<24)return Math.round(h)+(Math.round(h)===1?' hour ago':' hours ago');var dd=Math.floor(h/24);if(dd===1)return 'Yesterday';if(dd<7)return dd+' days ago';if(dd<14)return 'Last week';return fdate(s);}
 function first(n){return String(n||'').trim().split(/\s+/)[0]||'there';}
 function toast(msg,err){var t=document.createElement('div');t.className='toast'+(err?' err':'');t.setAttribute('role','status');t.textContent=msg;document.body.appendChild(t);setTimeout(function(){t.remove();},err?5200:3000);}
 var ICON={
