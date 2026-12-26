@@ -1,11 +1,13 @@
 {
-  "version": "1.9.94",
-  "released": "2026-12-24",
-  "download": "https://rasekh-asd.rasekh-tools.workers.dev/downloads/Rasekh-ASD-Pro-Setup-v1.9.94.zip",
-  "sha256": "48d88aaff6e9413ff11967032c99b14d29654902426b332c4c685925b1da9586",
+  "version": "2.1.0",
+  "released": "2026-12-26",
+  "download": "https://rasekh-asd.rasekh-tools.workers.dev/downloads/Rasekh-ASD-Pro-Setup-v2.1.0.zip",
+  "sha256": "a5e7bb0fc4f85231b8fb1221db49b554309b2c1f76bf2f7b6fb8dde90c2d6831",
   "notes": [
-    "Bar Source: Pick bar marks every place a bar is distributed in, with a line from the bar to each",
-    "The panel lists every place with its number of points; click a place to go to it in the drawing",
-    "Select both and Draw box + arrows also work after Pick bar"
+    "Calendar in My Rasekh: holidays, the day your plan ends, your own notes and reminders",
+    "New tool BBS Check: find a bar by its mark, bars over 12 m, drawing against the BBS table",
+    "Viewport Automation: views from your layouts, any closed shape, sheet marks",
+    "Sketch Bar: draw on from any vertex; new bars get diameter, steel grade and cover",
+    "New Setup, and a free month of Pro for new users"
   ]
 }

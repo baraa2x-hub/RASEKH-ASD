@@ -148,9 +148,9 @@ RASEKH-ASD/
 
 ```json
 {
-  "version": "1.9.94",
+  "version": "2.1.0",
   "released": "2026-11-14",
-  "download": "https://rasekh-asd.rasekh-tools.workers.dev/downloads/Rasekh-ASD-Pro-Setup-v1.9.94.zip",
+  "download": "https://rasekh-asd.rasekh-tools.workers.dev/downloads/Rasekh-ASD-Pro-Setup-v2.1.0.zip",
   "sha256": "…",
   "notes": ["What changed in this version"]
 }
