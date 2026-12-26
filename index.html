@@ -634,6 +634,20 @@ input,textarea{cursor:text}
 #get .geth,#get .dlx,#get p{position:relative}
 html,body{overflow-x:clip}
 
+/* launch film: the video loads only when the button is pressed */
+.filmb{gap:10px;padding:8px 22px 8px 9px}
+.filmb i{width:30px;height:30px;border-radius:50%;background:#7C3AED;display:grid;place-items:center;padding-left:2px;box-sizing:border-box;transition:transform .2s,background .2s}
+.filmb:hover i{transform:scale(1.1);background:#8B5CF6}
+.toolsl{display:inline-flex;align-items:center;min-height:44px;margin-top:10px;color:#9ba0aa !important;font-size:15px;text-decoration:none}.toolsl:hover{color:#fff !important}
+.film{border:0;padding:0;margin:auto;background:none;width:min(1280px,94vw,calc(84vh*16/9));max-width:none;max-height:none;overflow:visible;color:#fff}
+.film::backdrop{background:#08070De6}
+.film[open]{animation:filmIn .28s cubic-bezier(.2,.8,.2,1)}
+@keyframes filmIn{from{opacity:0;transform:scale(.95)}}
+.film video{display:block;width:100%;aspect-ratio:16/9;background:#08070D;border-radius:14px;box-shadow:0 30px 120px #000,0 0 90px #7C3AED40}
+.film button{position:absolute;right:0;top:-52px;width:44px;height:44px;border-radius:50%;border:1px solid #ffffff2e;background:#16171f;color:#fff;display:grid;place-items:center;transition:background .2s}
+.film button:hover{background:#E04F5F}
+@media (prefers-reduced-motion:reduce){.film[open]{animation:none}.filmb i{transition:none}}
+
 /* ===== Rasekh logo ===== */
 .rkhome{display:flex;align-items:center;min-height:44px;text-decoration:none}
 .rkclip{display:block;overflow:hidden;height:36px;width:195.9px;transition:width .45s cubic-bezier(.2,.8,.2,1)}
@@ -678,7 +692,8 @@ html,body{overflow-x:clip}
       <span class="tag" style="background:#a78bfa22;color:#c4b5fd">v2.1.0 · Free edition: 7 tools</span>
       <h1 class="big heroh" style="font-size:84px;line-height:1.03;letter-spacing:-2.5px;margin:24px 0 22px;font-weight:800">Draw the bar.<br><span class="sw" aria-hidden="true"></span><span class="sr">Split it, join it, splice it, stretch it, print it.</span><br><span style="color:#8a8f98;white-space:nowrap">Skip the <span style="color:#a78bfa">clicks.</span></span></h1>
       <p style="font-size:18px;line-height:1.6;color:#9ba0aa;max-width:470px;margin:0 0 34px">Twenty tools that live on one ribbon tab in AutoCAD Structural Detailing 2015. Shortcuts, printing, export, bar editing.</p>
-      <div style="display:flex;gap:12px;flex-wrap:wrap"><button class="pill" data-act="goDl">Download for Windows</button><a class="pill2" href="#tour">See the tools</a></div>
+      <div style="display:flex;gap:12px;flex-wrap:wrap"><button class="pill" data-act="goDl">Download for Windows</button><button class="pill2 filmb" type="button" data-act="film" aria-haspopup="dialog"><i><svg width="11" height="12" viewBox="0 0 11 12" aria-hidden="true"><path d="M1 1.2v9.6a.7.7 0 0 0 1.1.6l7.6-4.8a.7.7 0 0 0 0-1.2L2.1.6A.7.7 0 0 0 1 1.2z" fill="#fff"/></svg></i>Watch the film</button></div>
+      <a class="toolsl" href="#tour">See the tools</a>
     </div>
     <div class="heroart" style="position:relative;height:520px">
       <div style="position:absolute;width:340px;height:340px;border-radius:50%;background:#8b5cf6;filter:blur(70px);opacity:.45;left:40px;top:40px"></div>
@@ -1501,6 +1516,11 @@ var A={
  goDl:function(){window.dlxPlay?window.dlxPlay():A.startDl();},
  startDl:function(){S.dl=2;show();var a=document.createElement('a');a.href=DL;a.download='';document.body.appendChild(a);a.click();a.remove();},
  closeDl:function(){S.dl=0;show();},
+ film:function(){
+  var d=document.getElementById('film'),v=d.querySelector('video');
+  v.src='media/rasekh-film.mp4';d.showModal();v.play().catch(function(){});
+ },
+ closeFilm:function(){document.getElementById('film').close();},
  startUp:function(){clearInterval(t3);S.u=1;S.up=0;show();t3=setInterval(function(){S.up=Math.min(100,S.up+5);if(S.up>=100){clearInterval(t3);S.u=2;}show();},80);},
  later:function(){S.u=3;show();},
  resetUp:function(){clearInterval(t3);S.u=0;S.up=0;show();}
@@ -1729,6 +1749,23 @@ document.querySelectorAll('.pill,.pill2,#pricing .pbtn.pw,.po-b').forEach(functi
 <script>
 (function(){
  setTimeout(function(){document.querySelectorAll('.rkn-in').forEach(function(e){e.classList.remove('rkn-in');});},2300);
+})();
+</script>
+<dialog class="film" id="film" aria-label="Rasekh launch film">
+  <button type="button" data-act="closeFilm" aria-label="Close the film"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg></button>
+  <video controls playsinline preload="none" poster="media/rasekh-film.jpg"></video>
+</dialog>
+<script>
+// closing by X, Esc or a click outside stops the film and drops the download
+(function(){
+ var d=document.getElementById('film'),v=d.querySelector('video');
+ d.addEventListener('close',function(){v.pause();v.removeAttribute('src');v.load();});
+ // Safari refuses a video when the host does not serve it in parts: then fetch it whole and play that
+ v.addEventListener('error',function(){
+  var u=v.getAttribute('src');if(!d.open||!u||u.indexOf('blob:')===0)return;
+  fetch(u).then(function(r){if(!r.ok)throw 0;return r.blob();}).then(function(b){if(d.open){v.src=URL.createObjectURL(b);v.play().catch(function(){});}}).catch(function(){});
+ });
+ d.addEventListener('click',function(e){if(e.target===d)d.close();});
 })();
 </script>
 </body>
