@@ -23,7 +23,7 @@
 
 **Rasekh** (راسخ, formerly STRUCTURA) is a free add-in for **Autodesk AutoCAD Structural Detailing 2015 (ASD)**, the program structural engineers use for reinforcement shop drawings and bar bending schedules.
 
-ASD has not been updated since 2015, and many everyday jobs in it still take dozens of clicks. Rasekh adds **one ribbon tab with nineteen tools** that turn those jobs into one or two clicks. Every tool was built by a working structural engineer to replace a step he kept repeating on real projects.
+ASD has not been updated since 2015, and many everyday jobs in it still take dozens of clicks. Rasekh adds **one ribbon tab with twenty tools** that turn those jobs into one or two clicks. Every tool was built by a working structural engineer to replace a step he kept repeating on real projects.
 
 <p align="center"><img src="assets/ribbon.svg" alt="The RASEKH ribbon tab inside ASD" width="100%"></p>
 
@@ -40,7 +40,7 @@ ASD has not been updated since 2015, and many everyday jobs in it still take doz
 | <img src="assets/icons/bak.svg" width="40"> | **Backup Save** | Every save makes a numbered backup and keeps the last ten. A small reminder appears if you haven't saved in a while. |
 | <img src="assets/icons/em.svg" width="40"> | **Super Element Manager** | Name a detail, set how many there are, window-select its bars. Every position appears with its count and diameter, and Save writes it into ASD's own Element Manager. |
 | <img src="assets/icons/dots.svg" width="40"> | **Distribution Dots** | Select bars with a crossing window, pick the distribution dimension, type the dot size. A clean donut lands on every crossing. |
-| <img src="assets/icons/vp.svg" width="40"> | **Viewport Automation** `NEW` | Keep saved views in folders, each with its scale. Drag one onto a layout and a viewport is created at the right scale, zoomed and locked. |
+| <img src="assets/icons/vp.svg" width="40"> | **Viewport Automation** `NEW` | Keep saved views in folders, each with its scale. Drag one onto a layout and a viewport is created at the right scale, zoomed and locked. Views in any closed shape, viewports taken in from your layouts, and sheet marks in Model that follow the sheet name. |
 | <img src="assets/icons/bar.svg" width="40"> | **Bar Editor** `NEW` | Join, split, extend, stretch and crank real ASD bars, or sketch a new one, from one floating toolbar, keeping bends and hooks. ASD can't do this on its own. |
 | <img src="assets/icons/desc.svg" width="40"> | **Description Style** `NEW` | Edit ASD's reinforcement description styles in a live preview: click any part of the label, move it, add brackets, switch to two lines. |
 | <img src="assets/icons/splice.svg" width="40"> | **Splice Maker** `NEW` | Bar longer than stock? Splits it into separate real ASD bars that overlap by the lap (60Ø or mm): equal, at the middle, full stock or your own lengths, touching or offset. Each piece gets its own description and lap dimension, in one undo. |
@@ -51,6 +51,7 @@ ASD has not been updated since 2015, and many everyday jobs in it still take doz
 | <img src="assets/icons/src.svg" width="40"> | **Bar Source** `NEW` | Pick distributed points in any section and Rasekh lights up the ASD bar they come from (mark, diameter, total). Select points and bar together before copying to another drawing, or move the points to another bar. One Undo. Pro. |
 | <img src="assets/icons/match.svg" width="40"> | **Bar Match** `NEW` | AutoCAD's Match Properties does nothing on ASD bars. Pick one bar or group of points, then click or window the others: they take its color, symbol and look, all 255 index colors included. Marks, counts and descriptions stay as they are. Pro. |
 | <img src="assets/icons/bbs.svg" width="40"> | **BBS to Excel** `NEW` | Select ASD's bar schedule table and get a ready Excel file in a moment. Every bar is drawn in its cell with its lengths, the numbers are ASD's own, and the totals are real Excel formulas. Your logos, title and signatures are saved as a template. Pro. |
+| <img src="assets/icons/chk.svg" width="40"> | **BBS Check** `NEW` | Type a bar mark and go straight to it on any layout, list the bars longer than 12 m, and compare ASD's bar schedule table with the bars you drew: what matches, what differs, what is missing. It only reads the drawing. Pro. |
 | <img src="assets/icons/anno.svg" width="40"> | **Annotation** `NEW` | Section marks, grid bubbles, levels, view titles and labels from a side menu, with a live preview, inserted at the right size for any scale from 1:1 to 1:1000. Free. |
 
 ---
@@ -63,7 +64,7 @@ flowchart LR
         ASD["AutoCAD Structural<br/>Detailing 2015"]
         subgraph ADDIN["Rasekh add-in"]
             TAB["RASEKH ribbon tab"]
-            TOOLS["19 tools"]
+            TOOLS["20 tools"]
             UPD["Update checker 🔔"]
             LIC["Activation (one key per PC)"]
         end
