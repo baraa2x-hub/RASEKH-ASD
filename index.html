@@ -1739,5 +1739,16 @@ document.querySelectorAll('.pill,.pill2,#pricing .pbtn.pw,.po-b').forEach(functi
  d.addEventListener('click',function(e){if(e.target===d)d.close();});
 })();
 </script>
+<script>
+// anonymous visit count: one per device per day, the date stays on the device
+(function(){
+ if(!/\.workers\.dev$|^localhost$/.test(location.hostname)||navigator.webdriver)return;
+ try{
+  var L=localStorage,d=new Date().toDateString(),last=L.getItem('rk-seen');
+  if(L.getItem('rk-owner')||last===d)return;
+  fetch('/api/hit'+(last?'':'?new'),{method:'POST',keepalive:true}).then(function(r){if(r.ok)L.setItem('rk-seen',d);}).catch(function(){});
+ }catch(e){}
+})();
+</script>
 </body>
 </html>

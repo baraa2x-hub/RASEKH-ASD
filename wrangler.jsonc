@@ -1,9 +1,17 @@
 {
-  // Cloudflare Workers static site for the STRUCTURA website (same files GitHub Pages serves).
+  // Cloudflare Workers site (same files GitHub Pages serves).
+  // Only the paths in run_worker_first run worker/index.js, which counts visits and Free downloads.
   "name": "rasekh-asd",
+  "main": "worker/index.js",
   "compatibility_date": "2025-09-01",
   "assets": {
     "directory": "./",
-    "not_found_handling": "none"
-  }
+    "binding": "ASSETS",
+    "not_found_handling": "none",
+    "run_worker_first": ["/api/*", "/downloads/Rasekh-ASD-Free-Setup-*"]
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "COUNTER", "class_name": "Counter" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Counter"] }]
 }

@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Rasekh numbers</title>
+<link rel="icon" href="/favicon.svg">
+<style>
+:root{--win:#13141B;--tile:#16171F;--ctl:#1E1F29;--edge:#2A2B38;--text:#E6E7EE;--muted:#9091A3;--v:#8B5CF6;--a:#D97706;--lav:#C4B5FD}
+*{box-sizing:border-box}
+body{margin:0;background:#0D0E14;color:var(--text);font:15px/1.5 system-ui,"Segoe UI",sans-serif;padding:28px 16px 48px}
+main{max-width:920px;margin:auto}
+header{display:flex;align-items:center;gap:12px;margin-bottom:20px}
+header img{width:40px;height:40px}
+h1{font-size:19px;font-weight:800;margin:0}
+h2{font-size:15px;font-weight:700;margin:0}
+p,small{color:var(--muted);margin:0;font-size:13px}
+.seg{margin-left:auto;display:flex;gap:5px}
+.seg button{background:var(--ctl);border:1px solid var(--edge);color:var(--text);border-radius:7px;padding:7px 12px;font:inherit;font-size:13px;cursor:pointer}
+.seg button:hover{border-color:#3C3D4D}
+.seg button[aria-pressed=true]{border-color:var(--lav);background:rgba(196,181,253,.12)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile{background:var(--tile);border:1px solid var(--edge);border-radius:10px;padding:16px;min-width:0}
+.big{font-size:44px;font-weight:700;line-height:1.15;margin:4px 0}
+.plot{position:relative;margin-top:38px}
+svg{display:block;width:100%;height:150px;overflow:visible}
+.hit:focus{outline:none}
+.hit:hover+rect,.hit:focus+rect{filter:brightness(1.3)}
+.ax{display:flex;justify-content:space-between;margin-top:6px}
+.tip{position:absolute;top:-6px;transform:translate(-50%,-100%);background:var(--ctl);border:1px solid var(--edge);border-radius:8px;padding:5px 9px;font-size:13px;white-space:nowrap;pointer-events:none}
+.wide{margin-top:10px}
+.scroll{max-height:330px;overflow:auto;margin-top:10px}
+table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:7px 8px;border-bottom:1px solid #20212C}
+th{color:var(--muted);font-weight:500;position:sticky;top:0;background:var(--tile)}
+th:first-child,td:first-child{text-align:left}
+ul{margin:8px 0 0;padding-left:18px;color:var(--muted);font-size:13px}
+[hidden]{display:none!important}
+@media(max-width:640px){.grid{grid-template-columns:1fr}header{flex-wrap:wrap}.seg{margin:0;width:100%}.seg button{flex:1}}
+</style>
+</head>
+<body>
+<main>
+<header><img src="/rasekh-favicon.svg" alt=""><div><h1>Rasekh numbers</h1><p id="sub">Loading</p></div>
+<div class="seg" id="seg" hidden><button data-d="7">7 days</button><button data-d="30">30 days</button><button data-d="0">All time</button></div></header>
+<div id="body" hidden>
+<div class="grid">
+<section class="tile"><h2>Visitors</h2><div class="big" id="v"></div><p id="vs"></p><div class="plot" id="pv"></div></section>
+<section class="tile"><h2>Free downloads</h2><div class="big" id="d"></div><p id="ds"></p><div class="plot" id="pd"></div></section>
+</div>
+<section class="tile wide"><h2>Day by day</h2><div class="scroll"><table><thead><tr><th>Day</th><th>Visitors</th><th>New visitors</th><th>From the site button</th><th>From a direct link</th></tr></thead><tbody id="t"></tbody></table></div></section>
+<section class="tile wide"><h2>Downloads by version</h2><div class="scroll"><table><thead><tr><th>Version</th><th>Downloads</th></tr></thead><tbody id="ver"></tbody></table></div></section>
+<section class="tile wide"><h2>What is counted</h2><ul>
+<li>A visitor is one device. The same person on a phone and a PC counts as two.</li>
+<li>Direct link means the LinkedIn email, or anyone who was sent the link.</li>
+<li>A download is counted when it starts. Downloads from the GitHub page are not included.</li>
+<li>This device is not counted as a visitor.</li></ul></section>
+</div>
+</main>
+<script>
+(function(){
+var $=function(i){return document.getElementById(i)},key,data,days=30;
+if(location.hash.length>20){key=location.hash.slice(1);try{localStorage.setItem('rk-stats',key)}catch(e){}history.replaceState(null,'',location.pathname);}
+else{try{key=localStorage.getItem('rk-stats')}catch(e){}}
+if(!key){$('sub').textContent='This page is private. Open it with your own link.';return;}
+function iso(d){return d.toISOString().slice(0,10)}
+function nice(s){return new Date(s+'T00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'})}
+function row(tb,cells){var r=tb.insertRow();cells.forEach(function(c){r.insertCell().textContent=c;});}
+function plot(el,list,color,word){
+ var W=400,H=150,max=Math.max.apply(null,list.map(function(x){return x[1]}).concat(1)),step=W/list.length,w=Math.min(24,Math.max(1,step-2)),ns='http://www.w3.org/2000/svg';
+ el.textContent='';
+ var s=document.createElementNS(ns,'svg');s.setAttribute('viewBox','0 0 '+W+' '+H);s.setAttribute('preserveAspectRatio','none');
+ function rect(x,y,w,h,f){var r=document.createElementNS(ns,'rect');r.setAttribute('x',x);r.setAttribute('y',y);r.setAttribute('width',w);r.setAttribute('height',h);r.setAttribute('fill',f);s.appendChild(r);return r;}
+ rect(0,H-1,W,1,'#2A2B38');
+ var tip=document.createElement('div');tip.className='tip';tip.hidden=true;
+ list.forEach(function(x,i){
+  var h=x[1]/max*(H-22),hit=rect(i*step,0,step,H,'transparent');hit.setAttribute('class','hit');hit.setAttribute('tabindex','0');hit.setAttribute('aria-label',nice(x[0])+', '+x[1]+' '+word);
+  var b=rect(i*step+(step-w)/2,H-1-h,w,h,color);b.setAttribute('rx',Math.min(3,w/3));b.style.pointerEvents='none';
+  function on(){tip.textContent=nice(x[0])+': '+x[1];tip.hidden=false;tip.style.left=Math.min(82,Math.max(18,(i+.5)*step/W*100))+'%';}
+  function off(){tip.hidden=true;}
+  hit.addEventListener('mouseenter',on);hit.addEventListener('focus',on);hit.addEventListener('mouseleave',off);hit.addEventListener('blur',off);
+ });
+ el.appendChild(s);el.appendChild(tip);
+ var ax=document.createElement('div');ax.className='ax';
+ [list[0][0],list[list.length-1][0]].forEach(function(q){var m=document.createElement('small');m.textContent=nice(q);ax.appendChild(m);});
+ el.appendChild(ax);
+}
+function draw(){
+ var end=new Date(data.today+'T00:00Z'),first=data.rows.length?data.rows[0].day:data.today,start=new Date(end);
+ if(days)start.setUTCDate(start.getUTCDate()-days+1);else start=new Date(first+'T00:00Z');
+ var by={},list=[],ver={},sum={visit:0,'new':0,dl_site:0,dl_link:0};
+ for(var q=new Date(start);q<=end;q.setUTCDate(q.getUTCDate()+1)){var o={day:iso(q),visit:0,'new':0,dl_site:0,dl_link:0};by[o.day]=o;list.push(o);}
+ data.rows.forEach(function(r){var o=by[r.day];if(!o||!(r.kind in sum))return;o[r.kind]+=r.n;sum[r.kind]+=r.n;if(r.label)ver[r.label]=(ver[r.label]||0)+r.n;});
+ // over all time "new" is the number of devices; in a period it is visits, one per device per day
+ $('v').textContent=(days?sum.visit:sum['new']).toLocaleString('en');
+ $('vs').textContent=days?'visits, one per device per day. '+sum['new']+' new':'different devices, '+sum.visit+' daily visits';
+ $('d').textContent=(sum.dl_site+sum.dl_link).toLocaleString('en');
+ $('ds').textContent=sum.dl_site+' from the site button, '+sum.dl_link+' from a direct link';
+ plot($('pv'),list.map(function(o){return[o.day,o.visit]}),'#8B5CF6','visitors');
+ plot($('pd'),list.map(function(o){return[o.day,o.dl_site+o.dl_link]}),'#D97706','downloads');
+ $('t').textContent='';$('ver').textContent='';
+ list.slice().reverse().filter(function(o){return o.day>=first}).forEach(function(o){row($('t'),[nice(o.day),o.visit,o['new'],o.dl_site,o.dl_link]);});
+ var k=Object.keys(ver).sort(function(a,b){return b.localeCompare(a,'en',{numeric:true})});
+ k.forEach(function(x){row($('ver'),[x,ver[x]]);});if(!k.length)row($('ver'),['No downloads yet','']);
+ $('sub').textContent='Counting since '+nice(first)+', Cairo time';
+ [].forEach.call($('seg').children,function(b){b.setAttribute('aria-pressed',+b.dataset.d===days);});
+}
+$('seg').addEventListener('click',function(e){var b=e.target.closest('button');if(b){days=+b.dataset.d;draw();}});
+fetch('/api/stats',{headers:{Authorization:'Bearer '+key}}).then(function(r){
+ if(r.status===401){try{localStorage.removeItem('rk-stats')}catch(e){}throw 'This link is not right. Open the page with your own link.';}
+ if(!r.ok)throw 0;return r.json();
+}).then(function(j){try{localStorage.setItem('rk-owner','1')}catch(e){}data=j;$('body').hidden=false;$('seg').hidden=false;draw();})
+.catch(function(m){$('sub').textContent=typeof m==='string'?m:'Could not load the numbers. Check the internet and refresh the page.';});
+})();
+</script>
+</body>
+</html>
