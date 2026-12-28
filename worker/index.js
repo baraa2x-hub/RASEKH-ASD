@@ -38,6 +38,46 @@ function count(ctx, env, kind, label) {
   ctx.waitUntil((async () => counter(env).add(today(), kind, label))().catch((e) => console.error('count failed', e)));
 }
 
+// The Setup zips live in the private R2 bucket under their file name, not in this repo.
+// A zip that is not in the bucket falls back to the site's own files.
+async function serve(request, env, url) {
+  const name = url.pathname.match(/^\/downloads\/([\w.-]+\.zip)$/)?.[1];
+  if (!name || (request.method !== 'GET' && request.method !== 'HEAD')) return env.ASSETS.fetch(request);
+
+  const head = await env.DOWNLOADS.head(name);
+  if (!head) return env.ASSETS.fetch(request);
+
+  const headers = new Headers({
+    'Content-Type': 'application/zip',
+    'Content-Length': String(head.size),
+    'Accept-Ranges': 'bytes',
+    'Cache-Control': 'public, max-age=0, must-revalidate',
+    'X-Content-Type-Options': 'nosniff',
+    ETag: head.httpEtag,
+  });
+  if (request.method === 'HEAD') return new Response(null, { headers });
+  if (request.headers.get('If-None-Match') === head.httpEtag) {
+    headers.delete('Content-Length');
+    return new Response(null, { status: 304, headers });
+  }
+
+  // One range only ("bytes=0-", "bytes=500-999", "bytes=-500"): enough for browsers that resume a download.
+  const ifRange = request.headers.get('If-Range');
+  const m = (!ifRange || ifRange === head.httpEtag) && request.headers.get('Range')?.match(/^bytes=(\d*)-(\d*)$/);
+  if (m && (m[1] || m[2])) {
+    const start = m[1] ? Number(m[1]) : Math.max(0, head.size - Number(m[2]));
+    const end = m[1] && m[2] ? Math.min(Number(m[2]), head.size - 1) : head.size - 1;
+    if (start > end) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${head.size}` } });
+    const part = await env.DOWNLOADS.get(name, { range: { offset: start, length: end - start + 1 } });
+    headers.set('Content-Length', String(end - start + 1));
+    headers.set('Content-Range', `bytes ${start}-${end}/${head.size}`);
+    return new Response(part.body, { status: 206, headers });
+  }
+
+  const file = await env.DOWNLOADS.get(name);
+  return new Response(file.body, { headers });
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -56,9 +96,9 @@ export default {
       return json({ ok: true, today: today(), rows: await counter(env).all() });
     }
 
-    const response = await env.ASSETS.fetch(request);
+    const response = await serve(request, env, url);
     const zip = url.pathname.match(FREE_ZIP);
-    if (zip && request.method === 'GET' && response.status === 200 && !BOT.test(request.headers.get('User-Agent') || '')) {
+    if (zip && request.method === 'GET' && (response.status === 200 || response.status === 206) && !BOT.test(request.headers.get('User-Agent') || '')) {
       // Range pieces after the first belong to a download that is already counted.
       const range = request.headers.get('Range');
       if (!range || /^bytes=0-/.test(range)) {

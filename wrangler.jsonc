@@ -1,6 +1,7 @@
 {
   // Cloudflare Workers site (same files GitHub Pages serves).
-  // Only the paths in run_worker_first run worker/index.js, which counts visits and Free downloads.
+  // Only the paths in run_worker_first run worker/index.js, which counts visits and Free downloads
+  // and serves the Setup zips from the R2 bucket.
   "name": "rasekh-asd",
   "main": "worker/index.js",
   "compatibility_date": "2025-09-01",
@@ -8,8 +9,9 @@
     "directory": "./",
     "binding": "ASSETS",
     "not_found_handling": "none",
-    "run_worker_first": ["/api/*", "/downloads/Rasekh-ASD-Free-Setup-*"]
+    "run_worker_first": ["/api/*", "/downloads/*"]
   },
+  "r2_buckets": [{ "binding": "DOWNLOADS", "bucket_name": "rasekh-downloads" }],
   "durable_objects": {
     "bindings": [{ "name": "COUNTER", "class_name": "Counter" }]
   },
