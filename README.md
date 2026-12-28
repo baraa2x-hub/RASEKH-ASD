@@ -14,6 +14,7 @@
   <a href="https://rasekh-asd.rasekh-tools.workers.dev/#get"><b>⬇️ Download</b></a> ·
   <a href="#-the-tools"><b>🧰 Tools</b></a> ·
   <a href="#-how-updates-work"><b>🔔 Updates</b></a> ·
+  <a href="CHANGELOG.md"><b>📝 Changelog</b></a> ·
   <a href="https://www.linkedin.com/in/al-baraa-mohummed-826a96205"><b>in LinkedIn</b></a>
 </p>
 
@@ -141,6 +142,6 @@ If Rasekh saves you time, a ⭐ on this repository helps other engineers find it
 ---
 
 <p align="center">
-  © 2026 ENG/ AL-BARAA MOHUMMED · all rights reserved · free for personal use, no commercial use.<br>
+  © 2026 ENG/ AL-BARAA MOHUMMED · all rights reserved · free for personal use, no commercial use · <a href="LICENSE">Terms of use</a>.<br>
   🇵🇸 From the river to the sea, Palestine will be free
 </p>
