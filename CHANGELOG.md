@@ -2,6 +2,20 @@
 
 What changed in every version of Rasekh (formerly STRUCTURA), newest first. Get the latest one from the [website](https://rasekh-asd.rasekh-tools.workers.dev/#get).
 
+## 2.2.2 · BBS Check shows the row in the table
+
+_31 Dec 2026_
+
+**New**
+
+- Go to: Bars or Table row. A Different result opens the mark's row in the BBS table and marks the cell that differs: the quantity, the length or the diameter.
+- Missing results work too. A mark that is in the table but not drawn opens its row. A mark that is drawn but has no row shows the place where the row is missing.
+- Find mark can search the BBS table. Type a mark, a list or a range and go to its rows.
+
+**Improved**
+
+- The view leaves room for the panel, so it does not cover the bars or the last columns of the table.
+
 ## 2.1.0 · Calendar in My Rasekh, BBS Check and a new Setup
 
 _25 Dec 2026_
@@ -64,9 +78,12 @@ _25 Dec 2026_
 
 - Bar Match and BBS Check can now be left off the ribbon from Setup, like the other tools.
 
-## 1.9.98 · Viewport Automation: any shape, and sizes from the sheet
+---
 
-_24 Dec 2026_
+## Older versions
+
+<details>
+<summary><b>1.9.98 · Viewport Automation: any shape, and sizes from the sheet</b> · 24 Dec 2026</summary>
 
 **New**
 
@@ -77,9 +94,7 @@ _24 Dec 2026_
 
 - From layouts keeps the shape of viewports that are cut by a polyline.
 
----
-
-## Older versions
+</details>
 
 <details>
 <summary><b>1.9.97 · BBS Check</b> · 24 Dec 2026</summary>
